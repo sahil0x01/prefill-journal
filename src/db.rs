@@ -9,6 +9,7 @@ pub async fn connect() -> sqlx::Result<PgPool> {
         .unwrap_or_else(|_| "postgres://postgres:postgres@localhost:5432/journal".to_owned());
     let pool = sqlx::postgres::PgPoolOptions::new()
         .max_connections(5)
+        .statement_cache_capacity(0)
         .connect(&url)
         .await?;
     sqlx::migrate!("./migrations").run(&pool).await?;

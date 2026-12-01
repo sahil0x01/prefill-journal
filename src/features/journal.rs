@@ -26,7 +26,7 @@ pub struct JournalEntry {
 }
 
 impl JournalEntry {
-    pub async fn list(cx: &Cx) -> Result<Vec<JournalEntry>> {
+    pub async fn list_all(cx: &Cx) -> Result<Vec<JournalEntry>> {
         let entries = JournalEntry::all()
             .order_by(JournalEntry::fields().id().desc())
             .exec(&mut db(cx))
@@ -34,7 +34,7 @@ impl JournalEntry {
         Ok(entries)
     }
 
-    pub async fn create(
+    pub async fn create_entry(
         cx: &Cx,
         title: &str,
         ciphertext: &str,
@@ -57,7 +57,7 @@ impl JournalEntry {
         Ok(entry)
     }
 
-    pub async fn delete(cx: &Cx, id: u64) -> Result<()> {
+    pub async fn delete_entry(cx: &Cx, id: u64) -> Result<()> {
         JournalEntry::filter_by_id(id).delete().exec(&mut db(cx)).await?;
         Ok(())
     }

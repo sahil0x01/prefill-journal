@@ -1,6 +1,5 @@
 //! Encrypted journal entries. The server stores only ciphertext.
 
-use sqlx::PgPool;
 use topcoat::{Result, context::Cx};
 use uuid::Uuid;
 

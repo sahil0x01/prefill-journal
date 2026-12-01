@@ -4,11 +4,12 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-toasty = { version = "0.11", features = ["sqlite"] }
+argon2 = "0.6"
 serde = { version = "1", features = ["derive"] }
-toasty-cli = "0.11"
+sqlx = { version = "0.9", features = ["runtime-tokio-rustls", "postgres", "migrate", "uuid", "chrono"] }
 tokio = { version = "1.51.1", features = ["macros", "rt-multi-thread"] }
 topcoat = { version = "0.12.1", default-features = false, features = ["asset", "cookie", "discover", "fs", "font-fontsource", "router", "runtime", "serve", "session", "tailwind", "ui", "view"] }
+uuid = { version = "1", features = ["v4", "serde"] }
 
 [build-dependencies]
 topcoat = { version = "0.12.1", default-features = false, features = ["tailwind"] }

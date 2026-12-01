@@ -5,8 +5,10 @@ use topcoat::{
     context::Cx,
     router::{content::Json, route},
 };
+use uuid::Uuid;
 
 use crate::features::journal::{JournalEntry, JournalEntry as Model};
+use crate::features::user;
 
 #[derive(Deserialize)]
 struct CreateInput {
@@ -18,7 +20,7 @@ struct CreateInput {
 
 #[derive(Deserialize)]
 struct DeleteInput {
-    id: u64,
+    id: String,
 }
 
 #[derive(Serialize)]
@@ -28,7 +30,7 @@ struct OkResponse {
 
 #[derive(Serialize)]
 struct EntryOutput {
-    id: u64,
+    id: String,
     title: String,
     ciphertext: String,
     iv: String,
@@ -38,7 +40,7 @@ struct EntryOutput {
 
 fn to_output(e: JournalEntry) -> EntryOutput {
     EntryOutput {
-        id: e.id,
+        id: e.id.to_string(),
         title: e.title,
         ciphertext: e.ciphertext,
         iv: e.iv,
@@ -47,20 +49,38 @@ fn to_output(e: JournalEntry) -> EntryOutput {
     }
 }
 
-#[route(GET)]
+#[route(GET "/api/entries")]
 pub async fn list(cx: &Cx) -> Result<Json<Vec<EntryOutput>>> {
-    let entries = Model::list_all(cx).await?;
+    let user = user::current_user(cx)
+        .await?
+        .ok_or_else(|| topcoat::router::error::unauthorized().into())?;
+    let entries = Model::list_for_user(cx, user.id).await?;
     Ok(Json(entries.into_iter().map(to_output).collect()))
 }
 
-#[route(POST)]
+#[route(POST "/api/entries")]
 pub async fn create(cx: &Cx, Json(input): Json<CreateInput>) -> Result<Json<EntryOutput>> {
-    let entry = Model::create_entry(cx, &input.title, &input.ciphertext, &input.iv, &input.salt).await?;
+    let user = user::current_user(cx)
+        .await?
+        .ok_or_else(|| topcoat::router::error::unauthorized().into())?;
+    let entry = Model::create_entry(
+        cx,
+        user.id,
+        &input.title,
+        &input.ciphertext,
+        &input.iv,
+        &input.salt,
+    )
+    .await?;
     Ok(Json(to_output(entry)))
 }
 
 #[route(POST "/api/entries/delete")]
 pub async fn delete(cx: &Cx, Json(input): Json<DeleteInput>) -> Result<Json<OkResponse>> {
-    Model::delete_entry(cx, input.id).await?;
+    let user = user::current_user(cx)
+        .await?
+        .ok_or_else(|| topcoat::router::error::unauthorized().into())?;
+    let id = Uuid::parse_str(&input.id).map_err(|e| e.into())?;
+    Model::delete_entry(cx, user.id, id).await?;
     Ok(Json(OkResponse { ok: true }))
 }

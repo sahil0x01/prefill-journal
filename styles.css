@@ -1,148 +1,386 @@
-/* Neutral, the built-in Topcoat theme.
-
-   The theme is a small set of design tokens. Components refer to tokens only,
-   never to raw colors, so a project restyles itself by editing the values in
-   `:root` and `.dark` below.
-
-     --background              the page background
-     --foreground              text and iconography on the background
-     --card                    cards and panel backgrounds
-     --card-foreground         text and iconography on cards and panels
-     --popover                 floating menu and popover backgrounds
-     --popover-foreground      text and iconography on floating surfaces
-     --muted-foreground        secondary text: captions, descriptions, placeholders
-     --primary                 the emphasis color: primary actions, selection, highlights
-     --primary-foreground      text on a primary-filled surface
-     --destructive             destructive actions and error states
-     --destructive-foreground  text on a destructive-filled surface
-     --border                  hairline borders and dividers
-     --ring                    the focus ring
-     --sidebar                 the sidebar background
-     --sidebar-foreground      sidebar text and icons
-     --sidebar-primary         primary actions inside the sidebar
-     --sidebar-primary-foreground  text on sidebar primary actions
-     --sidebar-accent          sidebar hover and selected backgrounds
-     --sidebar-accent-foreground   text on sidebar accents
-     --sidebar-border          sidebar borders and dividers
-     --sidebar-ring            sidebar focus rings
-     --shadow-xs               a subtle shadow for raised controls
-     --shadow-sm               a shadow for raised surfaces: cards, menus
-
-   Shadows are disabled by default. To enable them, replace the shadow values
-   in `:root` and `.dark` with the commented values beside them. Use `0 0 #0000`
-   to disable a shadow. Tailwind combines shadows and focus rings in one
-   `box-shadow`, so `none` would also break the ring.
-
-   Components derive hover and press states from their fill or foreground
-   color at reduced opacity. The sidebar has its own accent token for
-   interactive rows, so it can be themed independently.
-
-   The Geist font is not bundled here; provide it with topcoat-font. */
-
 @import "tailwindcss";
-
-/* Scan the project's Rust sources for the Tailwind classes they use. This
-   file is installed at the project root, so `./src` is the crate's source. */
 @source "./src/**/*.rs";
 
-/* Dark mode is opted into by putting the `dark` class on an ancestor,
-   typically <html>. */
-@custom-variant dark (&:is(.dark *));
-
-/* Expose the tokens as Tailwind utilities (`bg-background`, `text-primary`,
-   `border-border`, ...). The indirection through plain variables on `:root`
-   and `.dark` is what lets the values swap when the color scheme changes. */
-@theme inline {
-  --font-sans: "Geist", sans-serif;
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --color-card: var(--card);
-  --color-card-foreground: var(--card-foreground);
-  --color-popover: var(--popover);
-  --color-popover-foreground: var(--popover-foreground);
-  --color-muted-foreground: var(--muted-foreground);
-  --color-primary: var(--primary);
-  --color-primary-foreground: var(--primary-foreground);
-  --color-destructive: var(--destructive);
-  --color-destructive-foreground: var(--destructive-foreground);
-  --color-border: var(--border);
-  --color-ring: var(--ring);
-  --color-sidebar: var(--sidebar);
-  --color-sidebar-foreground: var(--sidebar-foreground);
-  --color-sidebar-primary: var(--sidebar-primary);
-  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-  --color-sidebar-accent: var(--sidebar-accent);
-  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-  --color-sidebar-border: var(--sidebar-border);
-  --color-sidebar-ring: var(--sidebar-ring);
-  --shadow-xs: var(--shadow-xs);
-  --shadow-sm: var(--shadow-sm);
-}
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 :root {
-  --background: oklch(0.9875 0.003 260);
-  --foreground: oklch(0.24 0.012 260);
-  --card: oklch(0.995 0.003 260);
-  --card-foreground: oklch(0.24 0.012 260);
-  --popover: oklch(0.995 0.003 260);
-  --popover-foreground: oklch(0.24 0.012 260);
-  --muted-foreground: oklch(0.51 0.014 260);
-  --primary: oklch(0.21 0.02 260);
-  --primary-foreground: oklch(0.985 0.003 260);
-  --destructive: oklch(0.55 0.2 27);
-  --destructive-foreground: oklch(0.99 0.012 27);
-  --border: oklch(0.9 0.008 260);
-  --ring: oklch(0.32 0.02 260);
-  --sidebar: oklch(0.995 0.003 260);
-  --sidebar-foreground: oklch(0.24 0.012 260);
-  --sidebar-primary: oklch(0.21 0.02 260);
-  --sidebar-primary-foreground: oklch(0.985 0.003 260);
-  --sidebar-accent: color-mix(in oklab, var(--sidebar-foreground) 10%, var(--sidebar));
-  --sidebar-accent-foreground: oklch(0.24 0.012 260);
-  --sidebar-border: oklch(0.9 0.008 260);
-  --sidebar-ring: oklch(0.32 0.02 260);
-  /* Use these values to enable shadows:
-  --shadow-xs: 0 1px 2px oklch(0.24 0.02 260 / 12%);
-  --shadow-sm:
-    0 1px 2px oklch(0.24 0.02 260 / 10%),
-    0 2px 8px -2px oklch(0.24 0.02 260 / 9%); */
-  --shadow-xs: 0 0 #0000;
-  --shadow-sm: 0 0 #0000;
+  color-scheme: light;
+  --background: oklch(1 0 0);
+  --surface: oklch(0.985 0 0);
+  --surface-2: oklch(0.958 0 0);
+  --border: oklch(0.88 0 0);
+  --ink: oklch(0.14 0 0);
+  --foreground: oklch(0.14 0 0);
+  --muted: oklch(0.45 0 0);
+  --subtle: oklch(0.58 0 0);
+
+  --accent: oklch(0.89 0.15 95);
+  --accent-foreground: oklch(0.14 0 0);
+  /* Keyboard focus: the accent, deepened where the page is light so it shows on white. */
+  --focus: oklch(0.66 0.16 70);
+  --blue: oklch(0.5 0.15 255);
+  --green: oklch(0.68 0.16 150);
+  --red: oklch(0.55 0.21 27);
+
+  --bevel-light: oklch(1 0 0 / 0.55);
+  --bevel-dark: oklch(0 0 0 / 0.1);
+  --shadow-color: oklch(0.14 0 0);
+  --px: 2px;
 }
 
-.dark {
-  --background: oklch(0.17 0.012 260);
-  --foreground: oklch(0.93 0.006 260);
-  --card: oklch(0.22 0.012 260);
-  --card-foreground: oklch(0.93 0.006 260);
-  --popover: oklch(0.22 0.012 260);
-  --popover-foreground: oklch(0.93 0.006 260);
-  --muted-foreground: oklch(0.68 0.012 260);
-  --primary: oklch(0.92 0.008 260);
-  --primary-foreground: oklch(0.21 0.015 260);
-  --destructive: oklch(0.66 0.18 25);
-  --destructive-foreground: oklch(0.14 0.02 25);
-  --border: oklch(0.3 0.012 260);
-  --ring: oklch(0.6 0.02 260);
-  --sidebar: oklch(0.22 0.012 260);
-  --sidebar-foreground: oklch(0.93 0.006 260);
-  --sidebar-primary: oklch(0.92 0.008 260);
-  --sidebar-primary-foreground: oklch(0.21 0.015 260);
-  --sidebar-accent: color-mix(in oklab, var(--sidebar-foreground) 10%, var(--sidebar));
-  --sidebar-accent-foreground: oklch(0.93 0.006 260);
-  --sidebar-border: oklch(0.3 0.012 260);
-  --sidebar-ring: oklch(0.6 0.02 260);
-  /* Use these values to enable shadows:
-  --shadow-xs: 0 1px 2px oklch(0 0 0 / 35%);
-  --shadow-sm:
-    0 1px 2px oklch(0 0 0 / 35%),
-    0 2px 8px -2px oklch(0 0 0 / 30%); */
-  --shadow-xs: 0 0 #0000;
-  --shadow-sm: 0 0 #0000;
+:root[data-theme="dark"] {
+  --focus: oklch(0.89 0.15 95);
+  color-scheme: dark;
+  --background: oklch(0.14 0 0);
+  --surface: oklch(0.18 0 0);
+  --surface-2: oklch(0.22 0 0);
+  --border: oklch(0.3 0 0);
+  --ink: oklch(0.92 0 0);
+  --foreground: oklch(0.96 0 0);
+  --muted: oklch(0.7 0 0);
+  --subtle: oklch(0.6 0 0);
+
+  --bevel-light: oklch(1 0 0 / 0.14);
+  --bevel-dark: oklch(0 0 0 / 0.4);
+  --shadow-color: oklch(0 0 0);
 }
 
-@layer base {
-  body {
-    @apply bg-background font-sans text-foreground;
+@theme inline {
+  --color-background: var(--background);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-border: var(--border);
+  --color-ink: var(--ink);
+  --color-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-subtle: var(--subtle);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-focus: var(--focus);
+  --color-blue: var(--blue);
+  --color-green: var(--green);
+  --color-red: var(--red);
+
+  --font-sans: "Geist", sans-serif;
+  --font-mono: var(--font-geist-mono);
+}
+
+@utility pixel {
+  --bevel-a: var(--bevel-dark);
+  --bevel-b: var(--bevel-light);
+  border-radius: 0;
+  box-shadow:
+    inset calc(var(--px) * -1) calc(var(--px) * -1) 0 0 var(--bevel-a),
+    inset var(--px) var(--px) 0 0 var(--bevel-b),
+    calc(var(--px) * -1) 0 0 0 var(--ink),
+    var(--px) 0 0 0 var(--ink),
+    0 calc(var(--px) * -1) 0 0 var(--ink),
+    0 var(--px) 0 0 var(--ink),
+    var(--drop, 0px) calc(var(--px) + var(--drop, 0px)) 0 0 var(--shadow-color);
+}
+
+@utility pixel-flat {
+  border-radius: 0;
+  box-shadow:
+    calc(var(--px) * -1) 0 0 0 var(--ink),
+    var(--px) 0 0 0 var(--ink),
+    0 calc(var(--px) * -1) 0 0 var(--ink),
+    0 var(--px) 0 0 var(--ink);
+}
+
+@utility pixel-inset {
+  border-radius: 0;
+  box-shadow:
+    inset var(--px) var(--px) 0 0 var(--bevel-dark),
+    calc(var(--px) * -1) 0 0 0 var(--ink),
+    var(--px) 0 0 0 var(--ink),
+    0 calc(var(--px) * -1) 0 0 var(--ink),
+    0 var(--px) 0 0 var(--ink);
+}
+
+@utility pressable {
+  --drop: var(--px);
+  cursor: pointer;
+  transition:
+    transform 90ms ease-out,
+    box-shadow 90ms ease-out,
+    filter 120ms ease-out,
+    background-color 120ms ease-out;
+
+  /* Lifts off its shadow under the pointer, and sinks into it when pressed. */
+  &:hover:not(:disabled) {
+    --drop: calc(var(--px) * 2);
+    transform: translateY(-1px);
+    filter: brightness(1.06);
   }
+
+  &:active:not(:disabled) {
+    --bevel-a: var(--bevel-light);
+    --bevel-b: var(--bevel-dark);
+    --drop: 0px;
+    transform: translateY(var(--px));
+    filter: none;
+    transition-duration: 40ms;
+  }
+}
+
+/* A card that rises towards the pointer. */
+@utility lift {
+  transition:
+    transform 120ms ease-out,
+    filter 120ms ease-out,
+    background-color 120ms ease-out;
+
+  &:hover {
+    transform: translate(-1px, -2px);
+    filter: drop-shadow(3px 4px 0 var(--shadow-color));
+  }
+
+  &:active {
+    transform: translate(0, 1px);
+    filter: none;
+    transition-duration: 40ms;
+  }
+}
+
+/* Gentle feedback for everything else that can be pressed. Utilities override these. */
+@layer base {
+  a,
+  button,
+  select,
+  input,
+  textarea {
+    transition:
+      color 120ms ease-out,
+      background-color 120ms ease-out,
+      border-color 120ms ease-out,
+      opacity 120ms ease-out,
+      transform 90ms ease-out;
+  }
+
+  button:not(:disabled):active,
+  nav a:active {
+    transform: scale(0.97);
+  }
+
+  input[type="checkbox"]:active,
+  input[type="radio"]:active {
+    transform: scale(0.8);
+  }
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+input[type="checkbox"],
+input[type="radio"] {
+  accent-color: var(--accent);
+}
+
+/* Square, bevelled scrollbars. Setting the standard properties too would switch these off
+   in Chrome, so only Firefox gets those. */
+::-webkit-scrollbar {
+  width: 12px;
+  height: 12px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--surface);
+  box-shadow: inset 2px 2px 0 var(--bevel-dark);
+}
+
+/* The transparent border keeps a gap between the block and the track's edges. */
+::-webkit-scrollbar-thumb {
+  min-height: 32px;
+  min-width: 32px;
+  border: 2px solid transparent;
+  background-color: var(--subtle);
+  background-clip: padding-box;
+  box-shadow:
+    inset -4px -4px 0 oklch(0 0 0 / 0.25),
+    inset 4px 4px 0 oklch(1 0 0 / 0.3);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background-color: var(--muted);
+}
+
+::-webkit-scrollbar-thumb:active {
+  background-color: var(--accent);
+}
+
+::-webkit-scrollbar-corner {
+  background: var(--surface);
+}
+
+@supports (-moz-appearance: none) {
+  * {
+    scrollbar-color: var(--subtle) var(--surface);
+    scrollbar-width: thin;
+  }
+}
+
+::selection {
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+
+/*
+ * A solid ring in the focus colour, held off the control by a gap so it reads against the pixel
+ * edges. In the base layer, so a control inside a framed box (the composer's text) can opt out
+ * with `outline-none` and let the box show focus instead.
+ */
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}
+
+
+@keyframes blink {
+  0%,
+  49% {
+    opacity: 1;
+  }
+  50%,
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+@utility appear {
+  animation: appear 180ms ease-out;
+}
+
+/* Opacity only: a transform here would move fixed layouts inside it while it plays. */
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@utility fade {
+  animation: fade 200ms ease-out;
+}
+
+@keyframes slide-in {
+  from {
+    opacity: 0;
+    transform: translateX(16px);
+  }
+}
+
+@utility slide-in {
+  animation: slide-in 220ms cubic-bezier(0.2, 0.9, 0.3, 1.2);
+}
+
+@keyframes pop {
+  from {
+    transform: scale(0.4) rotate(-90deg);
+  }
+}
+
+@utility pop {
+  animation: pop 240ms steps(4, end);
+}
+
+@utility blink {
+  animation: blink 1s steps(1, end) infinite;
+}
+
+/* Loading states. Everything moves in whole steps, like the rest of the pixel interface. */
+@keyframes hop {
+  0%,
+  60%,
+  100% {
+    transform: translateY(0);
+    opacity: 0.35;
+  }
+  30% {
+    transform: translateY(-100%);
+    opacity: 1;
+  }
+}
+
+@utility hop {
+  animation: hop 900ms steps(3, jump-none) infinite;
+}
+
+@keyframes chase {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0.15;
+  }
+}
+
+@utility chase {
+  animation: chase 800ms steps(8) infinite;
+}
+
+/* A block of light crossing a placeholder. */
+@keyframes shimmer {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+
+@utility shimmer {
+  background-color: var(--surface-2);
+  background-image: linear-gradient(
+    90deg,
+    transparent 0 36%,
+    var(--border) 36% 46%,
+    transparent 46% 50%,
+    var(--border) 50% 54%,
+    transparent 54%
+  );
+  background-size: 200% 100%;
+  animation: shimmer 1.4s steps(20) infinite;
+}
+
+@utility dither {
+  background-image:
+    linear-gradient(45deg, var(--ink) 25%, transparent 25%, transparent 75%, var(--ink) 75%),
+    linear-gradient(45deg, var(--ink) 25%, transparent 25%, transparent 75%, var(--ink) 75%);
+  background-size: 4px 4px;
+  background-position:
+    0 0,
+    2px 2px;
+}
+
+@utility highlight {
+  background-image: linear-gradient(var(--accent), var(--accent));
+  background-repeat: no-repeat;
+  background-size: 100% 0.96em;
+  background-position: 0 0.26em;
+  padding: 0 0.1em;
+  margin: 0 -0.1em;
+  color: var(--accent-foreground);
 }

@@ -64,7 +64,7 @@ pub async fn verify_user(cx: &Cx, email: &str, password: &str) -> Result<Option<
 pub async fn start_session(cx: &Cx, user_id: Uuid) -> Result<()> {
     let pool = db::pool(cx);
     let session = session::start(cx).await?;
-    let hash_bytes: Vec<u8> = session.token_hash.as_ref().to_vec(); // placeholder
+    let hash_bytes: Vec<u8> = session.token_hash.as_ref().to_vec();
     let expires = chrono::DateTime::<chrono::Utc>::from(session.expires_at);
     sqlx::query("INSERT INTO sessions (user_id, token_hash, expires_at) VALUES ($1, $2, $3)")
         .bind(user_id)
@@ -81,7 +81,7 @@ pub async fn current_user(cx: &Cx) -> Result<Option<User>> {
     let Some(hash) = session::token_hash(cx).await? else {
         return Ok(None);
     };
-    let hash_bytes: Vec<u8> = hash.as_ref().to_vec(); // placeholder
+    let hash_bytes: Vec<u8> = hash.as_ref().to_vec();
     let row: Option<(Uuid, String)> = sqlx::query_as(
         "SELECT u.id, u.email FROM users u JOIN sessions s ON s.user_id = u.id WHERE s.token_hash = $1 AND s.expires_at > now()",
     )
@@ -95,7 +95,7 @@ pub async fn current_user(cx: &Cx) -> Result<Option<User>> {
 pub async fn end_session(cx: &Cx) -> Result<()> {
     let pool = db::pool(cx);
     if let Some(hash) = session::stop(cx).await? {
-        let hash_bytes: Vec<u8> = hash.as_ref().to_vec(); // placeholder
+        let hash_bytes: Vec<u8> = hash.as_ref().to_vec();
         sqlx::query("DELETE FROM sessions WHERE token_hash = $1")
             .bind(hash_bytes)
             .execute(&pool)

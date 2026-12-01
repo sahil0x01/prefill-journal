@@ -29,7 +29,7 @@ pub async fn create_user(cx: &Cx, email: &str, password: &str) -> Result<User> {
     .bind(hash)
     .fetch_one(&pool)
     .await
-    .map_err(topcoat::Error::from)?;
+    .map_err(|e| e.into())?;
 
     Ok(User {
         id: row.0,
@@ -44,13 +44,13 @@ pub async fn verify_user(cx: &Cx, email: &str, password: &str) -> Result<Option<
             .bind(email)
             .fetch_optional(&pool)
             .await
-            .map_err(topcoat::Error::from)?;
+            .map_err(|e| e.into())?;
 
     let Some((id, email, hash)) = row else {
         return Ok(None);
     };
 
-    let parsed = PasswordHash::new(&hash).map_err(|e| topcoat::Error::internal(e.to_string()))?;
+    let parsed = PasswordHash::new(&hash).map_err(|e| e.into())?;
     if Argon2::default()
         .verify_password(password.as_bytes(), &parsed)
         .is_ok()
@@ -72,7 +72,7 @@ pub async fn start_session(cx: &Cx, user_id: Uuid) -> Result<()> {
         .bind(expires)
         .execute(&pool)
         .await
-        .map_err(topcoat::Error::from)?;
+        .map_err(|e| e.into())?;
     Ok(())
 }
 
@@ -88,7 +88,7 @@ pub async fn current_user(cx: &Cx) -> Result<Option<User>> {
     .bind(hash_bytes)
     .fetch_optional(&pool)
     .await
-    .map_err(topcoat::Error::from)?;
+    .map_err(|e| e.into())?;
     Ok(row.map(|(id, email)| User { id, email }))
 }
 
@@ -100,7 +100,7 @@ pub async fn end_session(cx: &Cx) -> Result<()> {
             .bind(hash_bytes)
             .execute(&pool)
             .await
-            .map_err(topcoat::Error::from)?;
+            .map_err(|e| e.into())?;
     }
     Ok(())
 }

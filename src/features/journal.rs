@@ -1,64 +1,95 @@
 //! Encrypted journal entries. The server stores only ciphertext.
 
+use sqlx::PgPool;
 use topcoat::{Result, context::Cx};
+use uuid::Uuid;
 
-use crate::db::db;
+use crate::db;
+use crate::features::user;
 
-#[derive(Debug, toasty::Model)]
+#[derive(Debug, Clone)]
 pub struct JournalEntry {
-    #[key]
-    #[auto]
-    pub id: u64,
-
-    /// Encrypted title (base64).
+    pub id: Uuid,
+    pub user_id: Uuid,
     pub title: String,
-
-    /// Encrypted body (base64).
     pub ciphertext: String,
-
-    /// Base64 IV.
     pub iv: String,
-
-    /// Base64 salt for key derivation.
     pub salt: String,
-
     pub created_at: String,
 }
 
 impl JournalEntry {
-    pub async fn list_all(cx: &Cx) -> Result<Vec<JournalEntry>> {
-        let entries = JournalEntry::all()
-            .order_by(JournalEntry::fields().id().desc())
-            .exec(&mut db(cx))
-            .await?;
-        Ok(entries)
+    pub async fn list_for_user(cx: &Cx, user_id: Uuid) -> Result<Vec<JournalEntry>> {
+        let pool = db::pool(cx);
+        let rows: Vec<(Uuid, Uuid, String, String, String, String, chrono::DateTime<chrono::Utc>)> =
+            sqlx::query_as(
+                "SELECT id, user_id, title, ciphertext, iv, salt, created_at FROM journal_entries WHERE user_id = $1 ORDER BY created_at DESC",
+            )
+            .bind(user_id)
+            .fetch_all(&pool)
+            .await
+            .map_err(|e| e.into())?;
+
+        Ok(rows
+            .into_iter()
+            .map(|(id, user_id, title, ciphertext, iv, salt, created_at)| JournalEntry {
+                id,
+                user_id,
+                title,
+                ciphertext,
+                iv,
+                salt,
+                created_at: created_at.timestamp().to_string(),
+            })
+            .collect())
     }
 
     pub async fn create_entry(
         cx: &Cx,
+        user_id: Uuid,
         title: &str,
         ciphertext: &str,
         iv: &str,
         salt: &str,
     ) -> Result<JournalEntry> {
-        let created_at = format!("{}", std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_secs())
-            .unwrap_or(0));
-        let entry = toasty::create!(JournalEntry {
-            title: title.to_owned(),
-            ciphertext: ciphertext.to_owned(),
-            iv: iv.to_owned(),
-            salt: salt.to_owned(),
-            created_at,
+        let pool = db::pool(cx);
+        let row: (Uuid, Uuid, String, String, String, String, chrono::DateTime<chrono::Utc>) =
+            sqlx::query_as(
+                "INSERT INTO journal_entries (user_id, title, ciphertext, iv, salt) VALUES ($1, $2, $3, $4, $5) RETURNING id, user_id, title, ciphertext, iv, salt, created_at",
+            )
+            .bind(user_id)
+            .bind(title)
+            .bind(ciphertext)
+            .bind(iv)
+            .bind(salt)
+            .fetch_one(&pool)
+            .await
+            .map_err(|e| e.into())?;
+
+        Ok(JournalEntry {
+            id: row.0,
+            user_id: row.1,
+            title: row.2,
+            ciphertext: row.3,
+            iv: row.4,
+            salt: row.5,
+            created_at: row.6.timestamp().to_string(),
         })
-        .exec(&mut db(cx))
-        .await?;
-        Ok(entry)
     }
 
-    pub async fn delete_entry(cx: &Cx, id: u64) -> Result<()> {
-        JournalEntry::filter_by_id(id).delete().exec(&mut db(cx)).await?;
+    pub async fn delete_entry(cx: &Cx, user_id: Uuid, id: Uuid) -> Result<()> {
+        let pool = db::pool(cx);
+        sqlx::query("DELETE FROM journal_entries WHERE id = $1 AND user_id = $2")
+            .bind(id)
+            .bind(user_id)
+            .execute(&pool)
+            .await
+            .map_err(|e| e.into())?;
         Ok(())
     }
+}
+
+// helper to get current user id from feature
+pub async fn current_user_id(cx: &Cx) -> Result<Option<Uuid>> {
+    Ok(user::current_user(cx).await?.map(|u| u.id))
 }

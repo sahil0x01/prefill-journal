@@ -5,6 +5,7 @@ edition = "2024"
 
 [dependencies]
 argon2 = "0.6"
+chrono = { version = "0.4", features = ["serde"] }
 serde = { version = "1", features = ["derive"] }
 sqlx = { version = "0.9", features = ["runtime-tokio", "tls-rustls", "postgres", "migrate", "uuid", "chrono"] }
 tokio = { version = "1.51.1", features = ["macros", "rt-multi-thread"] }

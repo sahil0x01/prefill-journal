@@ -7,12 +7,14 @@ use topcoat::{
     Result,
     asset::{AssetBundle, RouterBuilderAssetExt},
     context::Cx,
+    cookie::CookieLayer,
     font::{Font, fontsource::fontsource_font},
     router::{
         RouterBuilder, RouterBuilderDiscoverExt, RouterBuilderDirectoryExt, Slot, href, layout,
         module_router, page,
     },
     runtime::RuntimeLayer,
+    session::SessionLifetime,
     tailwind,
     view::{View, view},
 };
@@ -29,7 +31,9 @@ pub fn router() -> RouterBuilder {
         .discover()
         .assets(AssetBundle::load().unwrap())
         .public_dir("./public")
+        .layer(CookieLayer::new())
         .layer(RuntimeLayer::new())
+        .with(SessionLifetime(std::time::Duration::from_secs(60 * 60 * 24 * 30)))
 }
 
 #[layout]
@@ -73,9 +77,9 @@ async fn home(cx: &Cx) -> Result<impl View> {
                         </a>
                         <a
                             class=(button_variants(ButtonVariant::Outline, ButtonSize::Md))
-                            href=(href!(todos::page))
+                            href=(href!(login::page))
                         >
-                            "Todo example"
+                            "Sign in"
                         </a>
                     </div>
                 )

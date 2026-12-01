@@ -1,6 +1,7 @@
 mod api;
 mod journal;
-mod todos;
+mod login;
+mod signup;
 
 use topcoat::{
     Result,

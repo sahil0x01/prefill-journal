@@ -59,7 +59,7 @@ pub async fn create(cx: &Cx, Json(input): Json<CreateInput>) -> Result<Json<Entr
     Ok(Json(to_output(entry)))
 }
 
-#[route(POST, "/api/entries/delete")]
+#[route(POST "/api/entries/delete")]
 pub async fn delete(cx: &Cx, Json(input): Json<DeleteInput>) -> Result<Json<OkResponse>> {
     Model::delete_entry(cx, input.id).await?;
     Ok(Json(OkResponse { ok: true }))

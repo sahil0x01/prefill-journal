@@ -4,3 +4,8 @@ version = 1
 id = 3382922560534902827
 name = "0000_migration.sql"
 snapshot_name = "0000_snapshot.toml"
+
+[[migrations]]
+id = 2118849867029413058
+name = "0001_migration.sql"
+snapshot_name = "0001_snapshot.toml"

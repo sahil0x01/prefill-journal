@@ -37,6 +37,6 @@ pub async fn page(cx: &Cx) -> Result<impl View> {
                 <div id="entries" class="flex flex-col gap-3"></div>
             </section>
         </main>
-        <script src="/journal.js" defer></script>
+        <script src="/journal.js"></script>
     })
 }

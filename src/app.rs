@@ -1,3 +1,5 @@
+mod api;
+mod journal;
 mod todos;
 
 use topcoat::{
@@ -5,29 +7,27 @@ use topcoat::{
     asset::{AssetBundle, RouterBuilderAssetExt},
     context::Cx,
     font::{Font, fontsource::fontsource_font},
-    router::{RouterBuilder, RouterBuilderDiscoverExt, Slot, href, layout, module_router, page},
+    router::{
+        RouterBuilder, RouterBuilderDiscoverExt, RouterBuilderDirectoryExt, Slot, href, layout,
+        module_router, page,
+    },
     runtime::RuntimeLayer,
     tailwind,
-    view::{View, attributes, view},
+    view::{View, view},
 };
 
-use crate::components::{
-    button::{ButtonSize, ButtonVariant, button_variants},
-    card::{card, card_content, card_description, card_header, card_title},
-};
+use crate::components::button::{ButtonSize, ButtonVariant, button_variants};
+use crate::components::card::{card, card_content, card_description, card_header, card_title};
 
 /// The Geist font family, loaded from Fontsource.
 const GEIST: Font = fontsource_font!(GEIST, weight: [400, 700], style: Normal);
 
 /// Builds the application's router.
 pub fn router() -> RouterBuilder {
-    // The pages and layouts of this module and its submodules, with paths derived
-    // from the module tree.
     module_router!()
-        // The runtime's procedures and shards, which have no place in the module tree.
         .discover()
         .assets(AssetBundle::load().unwrap())
-        // Lets the browser runtime rerun pages; register it after other layers.
+        .public_dir("./public")
         .layer(RuntimeLayer::new())
 }
 
@@ -35,17 +35,20 @@ pub fn router() -> RouterBuilder {
 async fn root(cx: &Cx, slot: Slot<'_>) -> Result<impl View> {
     Ok(view! {
         <!DOCTYPE html>
-        <html lang="en">
+        <html lang="en" data-theme="light">
             <head>
                 <meta charset="utf-8">
                 <meta name="viewport" content="width=device-width, initial-scale=1">
-                <title>"journal"</title>
+                <title>"prefill-journal"</title>
+                <script>
+                    "(function(){try{var t=localStorage.getItem('theme');if(t!=='light'&&t!=='dark'){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'}document.documentElement.setAttribute('data-theme',t)}catch(e){}})()"
+                </script>
                 <link rel="stylesheet" href=(tailwind::stylesheet!())>
                 topcoat::font::link(font: GEIST)
                 topcoat::runtime::script()
                 topcoat::dev::script()
             </head>
-            <body>(slot)</body>
+            <body class="min-h-full flex flex-col">(slot)</body>
         </html>
     })
 }
@@ -56,21 +59,24 @@ async fn home(cx: &Cx) -> Result<impl View> {
         <main class="mx-auto max-w-2xl px-4 py-16">
             card(
                 card_header(
-                    card_title("journal")
-                    card_description(
-                        "Edit "
-                        <code>"src/app.rs"</code>
-                        " and save to see your changes."
-                    )
+                    card_title("prefill-journal")
+                    card_description("An open source, end-to-end encrypted journaling web app.")
                 )
                 card_content(
-                    // A link styled like a button, with the button component's classes.
-                    <a
-                        class=(button_variants(ButtonVariant::Primary, ButtonSize::Md))
-                        href=(href!(todos::page))
-                    >
-                        "Todo example"
-                    </a>
+                    <div class="flex flex-wrap gap-3">
+                        <a
+                            class=(button_variants(ButtonVariant::Primary, ButtonSize::Md))
+                            href=(href!(journal::page))
+                        >
+                            "Open your journal"
+                        </a>
+                        <a
+                            class=(button_variants(ButtonVariant::Outline, ButtonSize::Md))
+                            href=(href!(todos::page))
+                        >
+                            "Todo example"
+                        </a>
+                    </div>
                 )
             )
         </main>

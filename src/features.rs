@@ -2,3 +2,4 @@
 //! data and business rules, for the pages in `app` to use.
 
 pub mod todo;
+pub mod journal;

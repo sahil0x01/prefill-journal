@@ -86,7 +86,8 @@ pub async fn delete(cx: &Cx, Json(input): Json<DeleteInput>) -> Result<Json<OkRe
     let user = user::current_user(cx)
         .await?
         .ok_or_else(|| unauthorized_err())?;
-    let id = Uuid::parse_str(&input.id).map_err(|e| <topcoat::Error as From<uuid::Error>>::from(e))?;
+    let id =
+        Uuid::parse_str(&input.id).map_err(|e| <topcoat::Error as From<uuid::Error>>::from(e))?;
     Model::delete_entry(cx, user.id, id).await?;
     Ok(Json(OkResponse { ok: true }))
 }

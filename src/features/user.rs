@@ -1,8 +1,8 @@
 //! Users and sessions.
 
+use argon2::Argon2;
 use argon2::password_hash::phc::PasswordHash;
 use argon2::password_hash::{PasswordHasher, PasswordVerifier};
-use argon2::Argon2;
 use topcoat::{Result, context::Cx, session};
 use uuid::Uuid;
 
@@ -49,7 +49,8 @@ pub async fn verify_user(cx: &Cx, email: &str, password: &str) -> Result<Option<
         return Ok(None);
     };
 
-    let parsed = PasswordHash::new(&hash).map_err(|e| <topcoat::Error as From<argon2::password_hash::phc::Error>>::from(e))?;
+    let parsed = PasswordHash::new(&hash)
+        .map_err(|e| <topcoat::Error as From<argon2::password_hash::phc::Error>>::from(e))?;
     if Argon2::default()
         .verify_password(password.as_bytes(), &parsed)
         .is_ok()

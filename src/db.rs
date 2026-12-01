@@ -1,7 +1,7 @@
 //! The database connection (PostgreSQL via sqlx).
 
-use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use sqlx::PgPool;
+use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use std::str::FromStr;
 use topcoat::context::{Cx, context};
 
@@ -9,8 +9,7 @@ use topcoat::context::{Cx, context};
 pub async fn connect() -> sqlx::Result<PgPool> {
     let url = std::env::var("DATABASE_URL")
         .unwrap_or_else(|_| "postgres://postgres:postgres@localhost:5432/journal".to_owned());
-    let opts = PgConnectOptions::from_str(&url)?
-        .statement_cache_capacity(0);
+    let opts = PgConnectOptions::from_str(&url)?.statement_cache_capacity(0);
     let pool = PgPoolOptions::new()
         .max_connections(5)
         .connect_with(opts)

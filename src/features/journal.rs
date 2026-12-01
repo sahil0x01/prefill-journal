@@ -31,15 +31,17 @@ impl JournalEntry {
 
         Ok(rows
             .into_iter()
-            .map(|(id, user_id, title, ciphertext, iv, salt, created_at)| JournalEntry {
-                id,
-                user_id,
-                title,
-                ciphertext,
-                iv,
-                salt,
-                created_at: created_at.timestamp().to_string(),
-            })
+            .map(
+                |(id, user_id, title, ciphertext, iv, salt, created_at)| JournalEntry {
+                    id,
+                    user_id,
+                    title,
+                    ciphertext,
+                    iv,
+                    salt,
+                    created_at: created_at.timestamp().to_string(),
+                },
+            )
             .collect())
     }
 

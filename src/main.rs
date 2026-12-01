@@ -7,5 +7,7 @@ mod features;
 async fn main() {
     let db = db::connect().await.unwrap();
 
-    topcoat::start(app::router().with(db).build()).await.unwrap();
+    topcoat::start(app::router().with(db).build())
+        .await
+        .unwrap();
 }

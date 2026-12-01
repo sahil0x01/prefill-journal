@@ -6,8 +6,7 @@ use topcoat::{
     router::{
         content::Form,
         error::{SeeOther, see_other},
-        href,
-        route,
+        href, route,
     },
 };
 

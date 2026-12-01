@@ -10,7 +10,7 @@ use topcoat::{
     cookie::CookieLayer,
     font::{Font, fontsource::fontsource_font},
     router::{
-        RouterBuilder, RouterBuilderDiscoverExt, RouterBuilderDirectoryExt, Slot, href, layout,
+        RouterBuilder, RouterBuilderDirectoryExt, RouterBuilderDiscoverExt, Slot, href, layout,
         module_router, page,
     },
     runtime::RuntimeLayer,
@@ -33,7 +33,9 @@ pub fn router() -> RouterBuilder {
         .public_dir("./public")
         .layer(CookieLayer::new())
         .layer(RuntimeLayer::new())
-        .with(SessionLifetime(std::time::Duration::from_secs(60 * 60 * 24 * 30)))
+        .with(SessionLifetime(std::time::Duration::from_secs(
+            60 * 60 * 24 * 30,
+        )))
 }
 
 #[layout]

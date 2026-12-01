@@ -28,7 +28,7 @@ impl JournalEntry {
             .bind(user_id)
             .fetch_all(&pool)
             .await
-            .map_err(|e| e.into())?;
+            .map_err(|e| <topcoat::Error as From<sqlx::Error>>::from(e))?;
 
         Ok(rows
             .into_iter()
@@ -64,7 +64,7 @@ impl JournalEntry {
             .bind(salt)
             .fetch_one(&pool)
             .await
-            .map_err(|e| e.into())?;
+            .map_err(|e| <topcoat::Error as From<sqlx::Error>>::from(e))?;
 
         Ok(JournalEntry {
             id: row.0,
@@ -84,7 +84,7 @@ impl JournalEntry {
             .bind(user_id)
             .execute(&pool)
             .await
-            .map_err(|e| e.into())?;
+            .map_err(|e| <topcoat::Error as From<sqlx::Error>>::from(e))?;
         Ok(())
     }
 }

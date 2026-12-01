@@ -1,6 +1,7 @@
 //! Users and sessions.
 
-use argon2::password_hash::{PasswordHash, PasswordHasher, PasswordVerifier};
+use argon2::password_hash::phc::PasswordHash;
+use argon2::password_hash::{PasswordHasher, PasswordVerifier};
 use argon2::Argon2;
 use sqlx::PgPool;
 use topcoat::{Result, context::Cx, session};
@@ -28,7 +29,7 @@ pub async fn create_user(cx: &Cx, email: &str, password: &str) -> Result<User> {
     .bind(hash)
     .fetch_one(&pool)
     .await
-    .map_err(|e| e.into())?;
+    .map_err(|e| <topcoat::Error as From<sqlx::Error>>::from(e))?;
 
     Ok(User {
         id: row.0,
@@ -43,13 +44,13 @@ pub async fn verify_user(cx: &Cx, email: &str, password: &str) -> Result<Option<
             .bind(email)
             .fetch_optional(&pool)
             .await
-            .map_err(|e| e.into())?;
+            .map_err(|e| <topcoat::Error as From<sqlx::Error>>::from(e))?;
 
     let Some((id, email, hash)) = row else {
         return Ok(None);
     };
 
-    let parsed = PasswordHash::new(&hash).map_err(|e| e.into())?;
+    let parsed = PasswordHash::new(&hash).map_err(|e| <topcoat::Error as From<argon2::password_hash::phc::Error>>::from(e))?;
     if Argon2::default()
         .verify_password(password.as_bytes(), &parsed)
         .is_ok()
@@ -71,7 +72,7 @@ pub async fn start_session(cx: &Cx, user_id: Uuid) -> Result<()> {
         .bind(expires)
         .execute(&pool)
         .await
-        .map_err(|e| e.into())?;
+        .map_err(|e| <topcoat::Error as From<sqlx::Error>>::from(e))?;
     Ok(())
 }
 
@@ -87,7 +88,7 @@ pub async fn current_user(cx: &Cx) -> Result<Option<User>> {
     .bind(hash_bytes)
     .fetch_optional(&pool)
     .await
-    .map_err(|e| e.into())?;
+    .map_err(|e| <topcoat::Error as From<sqlx::Error>>::from(e))?;
     Ok(row.map(|(id, email)| User { id, email }))
 }
 
@@ -99,7 +100,7 @@ pub async fn end_session(cx: &Cx) -> Result<()> {
             .bind(hash_bytes)
             .execute(&pool)
             .await
-            .map_err(|e| e.into())?;
+            .map_err(|e| <topcoat::Error as From<sqlx::Error>>::from(e))?;
     }
     Ok(())
 }

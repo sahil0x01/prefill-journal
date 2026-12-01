@@ -1,7 +1,15 @@
-use topcoat::{Result, context::Cx, router::page, view::{View, view}};
+use topcoat::{
+    Result,
+    context::Cx,
+    router::{error::RouterErrorExt, href, page},
+    view::{View, view},
+};
 
 #[page]
 pub async fn page(cx: &Cx) -> Result<impl View> {
+    let _user = crate::features::user::current_user(cx)
+        .await?
+        .ok_or_redirect(href!(crate::app::login::page).resolve(cx))?;
     Ok(view! {
         <main class="mx-auto max-w-3xl px-4 py-10">
             <header class="mb-8 flex items-center justify-between">

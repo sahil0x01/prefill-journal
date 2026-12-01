@@ -1,25 +1,21 @@
-//! The database connection.
+//! The database connection (PostgreSQL via sqlx).
 
-use toasty::Db;
+use sqlx::PgPool;
 use topcoat::context::{Cx, context};
 
-/// The local SQLite database file, created when it is first opened.
-const DATABASE_URL: &str = "sqlite:data.db";
-
-/// Opens the database with every model in the application.
-///
-/// The tables come from migrations. After changing a model, generate a migration with
-/// `cargo run -- toasty migration generate` and apply it with
-/// `cargo run -- toasty migration apply`.
-pub async fn connect() -> toasty::Result<Db> {
-    Db::builder()
-        .models(toasty::models!(crate::*))
-        .connect(DATABASE_URL)
-        .await
+/// Opens the database pool and runs migrations.
+pub async fn connect() -> sqlx::Result<PgPool> {
+    let url = std::env::var("DATABASE_URL")
+        .unwrap_or_else(|_| "postgres://postgres:postgres@localhost:5432/journal".to_owned());
+    let pool = sqlx::postgres::PgPoolOptions::new()
+        .max_connections(5)
+        .connect(&url)
+        .await?;
+    sqlx::migrate!("./migrations").run(&pool).await?;
+    Ok(pool)
 }
 
-/// Clones the database handle stored in the context. The clone uses the same
-/// connection pool, so it is cheap to create.
-pub fn db(cx: &Cx) -> Db {
-    context::<Db>(cx).clone()
+/// Clones the pool stored in the context.
+pub fn pool(cx: &Cx) -> PgPool {
+    context::<PgPool>(cx).clone()
 }

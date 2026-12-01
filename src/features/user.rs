@@ -3,7 +3,6 @@
 use argon2::password_hash::phc::PasswordHash;
 use argon2::password_hash::{PasswordHasher, PasswordVerifier};
 use argon2::Argon2;
-use sqlx::PgPool;
 use topcoat::{Result, context::Cx, session};
 use uuid::Uuid;
 

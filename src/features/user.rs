@@ -1,7 +1,7 @@
 //! Users and sessions.
 
-use argon2::password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, SaltString};
-use argon2::{Argon2, rand_core::OsRng};
+use argon2::password_hash::{PasswordHash, PasswordHasher, PasswordVerifier};
+use argon2::Argon2;
 use sqlx::PgPool;
 use topcoat::{Result, context::Cx, session};
 use uuid::Uuid;
@@ -16,10 +16,9 @@ pub struct User {
 
 pub async fn create_user(cx: &Cx, email: &str, password: &str) -> Result<User> {
     let pool = db::pool(cx);
-    let salt = SaltString::generate(&mut OsRng);
     let hash = Argon2::default()
-        .hash_password(password.as_bytes(), &salt)
-        .map_err(|e| e.into())?
+        .hash_password(password.as_bytes())
+        .map_err(|e| <topcoat::Error as From<argon2::password_hash::Error>>::from(e))?
         .to_string();
 
     let row = sqlx::query_as::<_, (Uuid, String)>(

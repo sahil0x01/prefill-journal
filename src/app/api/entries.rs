@@ -49,11 +49,17 @@ fn to_output(e: JournalEntry) -> EntryOutput {
     }
 }
 
+fn unauthorized_err() -> topcoat::Error {
+    <topcoat::Error as From<topcoat::router::error::UnauthorizedError>>::from(
+        topcoat::router::error::unauthorized(),
+    )
+}
+
 #[route(GET "/api/entries")]
 pub async fn list(cx: &Cx) -> Result<Json<Vec<EntryOutput>>> {
     let user = user::current_user(cx)
         .await?
-        .ok_or_else(|| topcoat::router::error::unauthorized().into())?;
+        .ok_or_else(|| unauthorized_err())?;
     let entries = Model::list_for_user(cx, user.id).await?;
     Ok(Json(entries.into_iter().map(to_output).collect()))
 }
@@ -62,7 +68,7 @@ pub async fn list(cx: &Cx) -> Result<Json<Vec<EntryOutput>>> {
 pub async fn create(cx: &Cx, Json(input): Json<CreateInput>) -> Result<Json<EntryOutput>> {
     let user = user::current_user(cx)
         .await?
-        .ok_or_else(|| topcoat::router::error::unauthorized().into())?;
+        .ok_or_else(|| unauthorized_err())?;
     let entry = Model::create_entry(
         cx,
         user.id,
@@ -79,8 +85,8 @@ pub async fn create(cx: &Cx, Json(input): Json<CreateInput>) -> Result<Json<Entr
 pub async fn delete(cx: &Cx, Json(input): Json<DeleteInput>) -> Result<Json<OkResponse>> {
     let user = user::current_user(cx)
         .await?
-        .ok_or_else(|| topcoat::router::error::unauthorized().into())?;
-    let id = Uuid::parse_str(&input.id).map_err(|e| e.into())?;
+        .ok_or_else(|| unauthorized_err())?;
+    let id = Uuid::parse_str(&input.id).map_err(|e| <topcoat::Error as From<uuid::Error>>::from(e))?;
     Model::delete_entry(cx, user.id, id).await?;
     Ok(Json(OkResponse { ok: true }))
 }

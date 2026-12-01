@@ -14,7 +14,9 @@ pub async fn page(cx: &Cx) -> Result<impl View> {
         <main class="mx-auto max-w-3xl px-4 py-10">
             <header class="mb-8 flex items-center justify-between">
                 <h1 class="text-3xl font-semibold tracking-tight">"Journal"</h1>
-                <p class="font-mono text-xs text-subtle">"end-to-end encrypted"</p>
+                <form action="/api/auth/logout" method="post">
+                    <button type="submit" class="text-sm text-muted underline">"Sign out"</button>
+                </form>
             </header>
 
             <section class="pixel flex flex-col gap-4 bg-surface p-6 [--drop:6px]">
@@ -25,7 +27,7 @@ pub async fn page(cx: &Cx) -> Result<impl View> {
                 </label>
                 <label class="flex flex-col gap-1">
                     <span class="font-mono text-xs uppercase text-subtle">"Body"</span>
-                    <textarea id="entry-body" rows="6" class="pixel-inset bg-background px-3 py-2 text-sm" placeholder="Write privately..."></textarea>
+                    <div id="entry-editor" class="pixel-inset min-h-40 bg-background px-3 py-2 text-sm"></div>
                 </label>
                 <label class="flex flex-col gap-1">
                     <span class="font-mono text-xs uppercase text-subtle">"Passphrase"</span>

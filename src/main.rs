@@ -5,7 +5,6 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use serde::Deserialize;
 use toasty::Db;
 use topcoat::router::RouterBuilderDiscoverExt;
 use topcoat::{
@@ -70,7 +69,7 @@ fn build_mailer() -> Mailer {
 }
 
 #[derive(Debug, toasty::Model)]
-struct User {
+pub(crate) struct User {
     #[key]
     #[auto]
     id: u64,
@@ -90,7 +89,7 @@ struct User {
 }
 
 #[derive(Debug, toasty::Model)]
-struct Entry {
+pub(crate) struct Entry {
     #[key]
     #[auto]
     id: u64,
@@ -134,7 +133,7 @@ pub fn hash_password(password: &str) -> String {
 pub fn verify_password(password: &str, hash: &str) -> bool {
     use argon2::{
         Argon2, PasswordVerifier,
-        password_hash::{PasswordHash, PasswordHasher},
+        password_hash::PasswordHash,
     };
     let Ok(parsed) = PasswordHash::new(hash) else {
         return false;
@@ -173,7 +172,7 @@ impl SessionStore {
     }
 }
 
-pub async fn current_user(cx: &Cx) -> Result<Option<User>> {
+pub(crate) async fn current_user(cx: &Cx) -> Result<Option<User>> {
     let Some(token_hash) = session::token_hash(cx).await? else {
         return Ok(None);
     };

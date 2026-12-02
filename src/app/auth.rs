@@ -71,7 +71,7 @@ async fn signup_page(_cx: &Cx) -> Result<impl View> {
 
 #[page(POST "/signup")]
 async fn signup_submit(cx: &Cx, Form(input): Form<SignupForm>) -> Result<impl View> {
-    match auth::User::create(cx, input.email.trim(), &input.password).await {
+    match auth::User::create_account(cx, input.email.trim(), &input.password).await {
         Ok(user) => {
             let token = auth::create_session(cx, user.id).await?;
             set_session_cookie(cx, &token);
@@ -137,12 +137,12 @@ async fn login_submit(cx: &Cx, Form(input): Form<LoginForm>) -> Result<impl View
 }
 
 #[page(POST "/logout")]
-async fn logout(cx: &Cx) -> Result<SeeOther> {
+async fn logout(cx: &Cx) -> Result<impl View> {
     if let Some(token) = session_token(cx) {
         let _ = auth::delete_session(cx, &token).await;
     }
     clear_session_cookie(cx);
-    Ok(see_other("/"))
+    Err(see_other("/").into())
 }
 
 #[page("/forgot")]

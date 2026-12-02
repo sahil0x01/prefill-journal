@@ -40,8 +40,10 @@ pub struct Session {
     #[auto]
     pub id: u64,
 
+    #[index]
     pub user_id: u64,
 
+    #[unique]
     pub token_hash: String,
 
     pub expires_at: i64,
@@ -54,8 +56,10 @@ pub struct PasswordResetToken {
     #[auto]
     pub id: u64,
 
+    #[index]
     pub user_id: u64,
 
+    #[unique]
     pub token_hash: String,
 
     pub expires_at: i64,
@@ -73,7 +77,7 @@ impl User {
         Ok(user)
     }
 
-    pub async fn create(cx: &Cx, email: &str, password: &str) -> Result<User> {
+    pub async fn create_account(cx: &Cx, email: &str, password: &str) -> Result<User> {
         let password_hash = hash_password(password)?;
         toasty::create!(User {
             email: email.to_owned(),

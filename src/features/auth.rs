@@ -6,6 +6,7 @@ use argon2::{
     Argon2, PasswordHash, PasswordHasher, PasswordVerifier,
     password_hash::{SaltString, rand_core::OsRng},
 };
+use sha2::{Digest, Sha256};
 use toasty::Model;
 use topcoat::{Result, context::Cx};
 
@@ -203,7 +204,7 @@ pub async fn consume_password_reset_token(cx: &Cx, token_id: u64) -> Result<()> 
 }
 
 fn hash_token(token: &str) -> String {
-    // Fast hash for high-entropy tokens: use argon2 for consistency/simplicity.
-    // (Argon2 is slow but acceptable for auth flows.)
-    hash_password(token).unwrap_or_else(|_| token.to_owned())
+    let mut hasher = Sha256::new();
+    hasher.update(token.as_bytes());
+    format!("{:x}", hasher.finalize())
 }

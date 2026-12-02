@@ -5,7 +5,6 @@ use topcoat::{
     asset::{AssetBundle, RouterBuilderAssetExt},
     context::Cx,
     font::{Font, fontsource::fontsource_font},
-    icon::{icon, iconify::iconify_icon},
     router::{RouterBuilder, RouterBuilderDiscoverExt, Slot, href, layout, module_router, page},
     runtime::RuntimeLayer,
     tailwind,
@@ -57,14 +56,7 @@ async fn home(cx: &Cx) -> Result<impl View> {
         <main class="mx-auto max-w-2xl px-4 py-16">
             card(
                 card_header(
-                    card_title(
-                        icon(
-                            data: iconify_icon!("lucide:sparkles"),
-                            attrs: attributes! { class="inline-block" }
-                        )
-                        " "
-                        "app"
-                    )
+                    card_title("app")
                     card_description(
                         "Edit "
                         <code>"src/app.rs"</code>

@@ -13,7 +13,7 @@ use topcoat::{
     context::{Cx, context},
     cookie::CookieLayer,
     mail::{FileTransport, Mailer, SmtpTransport},
-    router::{Slot, href, layout, module_router, page},
+    router::{Slot, href, layout, module_router, page, route},
     session::{self, TokenHash},
     view::{View, view},
 };
@@ -304,4 +304,14 @@ async fn home(cx: &Cx) -> Result<impl View> {
             </p>
         }
     })
+}
+
+
+#[route(GET "/assets/tiptap.js")]
+pub async fn tiptap_js(cx: &Cx) -> Result<topcoat::router::response::Response<topcoat::router::Body>> {
+    let mut response = topcoat::router::response::Response::new(topcoat::router::Body::from(include_str!("../assets/tiptap.js")));
+    response
+        .headers_mut()
+        .insert("content-type", "text/javascript; charset=utf-8");
+    Ok(response)
 }

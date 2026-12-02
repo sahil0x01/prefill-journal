@@ -6,6 +6,7 @@ license = "AGPL-3.0-or-later"
 
 [dependencies]
 argon2 = "0.5"
+http = "1"
 rand = "0.8"
 serde = { version = "1", features = ["derive"] }
 toasty = { version = "0.11", features = ["postgresql", "sqlite", "migration", "serde"] }

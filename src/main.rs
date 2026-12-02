@@ -310,8 +310,9 @@ async fn home(cx: &Cx) -> Result<impl View> {
 #[route(GET "/assets/tiptap.js")]
 pub async fn tiptap_js(cx: &Cx) -> Result<topcoat::router::response::Response<topcoat::router::Body>> {
     let mut response = topcoat::router::response::Response::new(topcoat::router::Body::from(include_str!("../assets/tiptap.js")));
-    response
-        .headers_mut()
-        .insert("content-type", "text/javascript; charset=utf-8");
+    response.headers_mut().insert(
+        "content-type",
+        http::HeaderValue::from_static("text/javascript; charset=utf-8"),
+    );
     Ok(response)
 }

@@ -173,6 +173,7 @@ pub async fn verify(cx: &Cx) -> Result<impl View> {
         .and_then(|q| q.token.clone())
         .unwrap_or_default();
 
+    let mut success = false;
     if !token.is_empty() {
         let mut db = db(cx);
         let users = User::all().exec(&mut db).await?;
@@ -183,16 +184,19 @@ pub async fn verify(cx: &Cx) -> Result<impl View> {
             let verified = true;
             let verification_token: Option<String> = None;
             toasty::update!(user { verified, verification_token }).exec(&mut db).await?;
-            return Ok(view! {
-                <h1>"Email verified"</h1>
-                <p>"Your account is now active."</p>
-                <p><a href=(href!(crate::auth::login_page))>"Log in"</a></p>
-            });
+            success = true;
         }
     }
+
     Ok(view! {
-        <h1>"Verification failed"</h1>
-        <p>"This link is invalid or has already been used."</p>
+        if success {
+            <h1>"Email verified"</h1>
+            <p>"Your account is now active."</p>
+            <p><a href=(href!(crate::auth::login_page))>"Log in"</a></p>
+        } else {
+            <h1>"Verification failed"</h1>
+            <p>"This link is invalid or has already been used."</p>
+        }
     })
 }
 

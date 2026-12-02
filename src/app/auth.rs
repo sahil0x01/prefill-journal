@@ -38,11 +38,12 @@ struct ForgotForm {
 
 #[derive(Deserialize)]
 struct ResetForm {
+    token: String,
     password: String,
 }
 
 #[page("/signup")]
-async fn signup_page(_cx: &Cx) -> Result<impl View> {
+async fn signup_page(cx: &Cx) -> Result<impl View> {
     Ok(view! {
         <main class="mx-auto max-w-md px-4 py-16">
             card(
@@ -89,7 +90,7 @@ async fn signup_submit(cx: &Cx, Form(input): Form<SignupForm>) -> Result<impl Vi
 }
 
 #[page("/login")]
-async fn login_page(_cx: &Cx) -> Result<impl View> {
+async fn login_page(cx: &Cx) -> Result<impl View> {
     Ok(view! {
         <main class="mx-auto max-w-md px-4 py-16">
             card(
@@ -146,7 +147,7 @@ async fn logout(cx: &Cx) -> Result<impl View> {
 }
 
 #[page("/forgot")]
-async fn forgot_page(_cx: &Cx) -> Result<impl View> {
+async fn forgot_page(cx: &Cx) -> Result<impl View> {
     Ok(view! {
         <main class="mx-auto max-w-md px-4 py-16">
             card(
@@ -184,13 +185,14 @@ async fn forgot_submit(cx: &Cx, Form(input): Form<ForgotForm>) -> Result<impl Vi
 }
 
 #[page("/reset/{token}")]
-async fn reset_page(_cx: &Cx, token: String) -> Result<impl View> {
+async fn reset_page(cx: &Cx, token: String) -> Result<impl View> {
     Ok(view! {
         <main class="mx-auto max-w-md px-4 py-16">
             card(
                 card_header(card_title("Reset password"))
                 card_content(
-                    <form method="post" action=(format!("/reset/{}", token)) class="space-y-4">
+                    <form method="post" action="/reset" class="space-y-4">
+                        <input type="hidden" name="token" value=(token) />
                         <label class="block">
                             <span class="text-sm">"New password"</span>
                             input(attrs: topcoat::view::attributes! { type="password" name="password" required="" })
@@ -203,8 +205,9 @@ async fn reset_page(_cx: &Cx, token: String) -> Result<impl View> {
     })
 }
 
-#[page(POST "/reset/{token}")]
-async fn reset_submit(cx: &Cx, token: String, Form(input): Form<ResetForm>) -> Result<impl View> {
+#[page(POST "/reset")]
+async fn reset_submit(cx: &Cx, Form(input): Form<ResetForm>) -> Result<impl View> {
+    let token = input.token.clone();
     if let Some((prt, user)) = auth::verify_password_reset_token(cx, &token).await? {
         // Update password
         let new_hash = auth::hash_password(&input.password)?;

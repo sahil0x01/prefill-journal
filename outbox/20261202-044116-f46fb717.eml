@@ -1,0 +1,14 @@
+From: noreply@example.com
+Date: Wed, 02 Dec 2026 04:41:16 +0000
+Message-ID: <f46fb717ddce443b9e964d597f98e642@example.com>
+To: j@x.com
+Subject: Verify your Prefill Journal account
+MIME-Version: 1.0
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: 7bit
+
+Welcome to Prefill Journal!
+
+Verify your email by opening this link:
+http://127.0.0.1:3000/verify?token=0f6ac558-0775-4371-979f-08b0d9fe4dc4
+

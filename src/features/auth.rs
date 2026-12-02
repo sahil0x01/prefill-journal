@@ -71,9 +71,11 @@ impl User {
     pub async fn find_by_email(cx: &Cx, email: &str) -> Result<Option<User>> {
         let mut db = db(cx);
         let user = User::filter_by_email(email.to_owned())
-            .first(&mut db)
+            .first()
+            .exec(&mut db)
             .await
-            .ok();
+            .ok()
+            .flatten();
         Ok(user)
     }
 

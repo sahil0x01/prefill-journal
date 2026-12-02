@@ -7,7 +7,7 @@ use topcoat::{
     view::{View, view},
 };
 
-use crate::{Entry, User, current_user, db, now};
+use crate::{Entry, current_user, db, now};
 
 #[derive(Deserialize)]
 struct NewEntryForm {

@@ -197,6 +197,7 @@ async fn root(cx: &Cx, slot: Slot<'_>) -> Result<impl View> {
                 <nav style="display:flex; gap:1rem; padding:1rem; border-bottom:1px solid #ccc;">
                     <a href=(href!(home))><strong>"Prefill Journal"</strong></a>
                     if let Some(u) = &user {
+                        <a href=(href!(crate::journal::journal))>"Journal"</a>
                         <span>(u.email.clone())</span>
                         <form method="post" action=(href!(crate::auth::logout)) style="display:inline">
                             <button type="submit">"Log out"</button>

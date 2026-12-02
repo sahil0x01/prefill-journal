@@ -26,6 +26,7 @@ pub struct User {
     #[auto]
     pub id: u64,
 
+    #[unique]
     pub email: String,
 
     pub password_hash: String,

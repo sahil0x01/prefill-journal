@@ -89,9 +89,10 @@ impl User {
         .await?;
         // Fetch the just-created row.
         User::filter_by_email(email.to_owned())
-            .first(&mut db(cx))
-            .await
-            .map_err(Into::into)
+            .first()
+            .exec(&mut db(cx))
+            .await?
+            .ok_or_else(|| topcoat::Error::msg("user not found"))
     }
 }
 
@@ -133,11 +134,12 @@ pub async fn user_from_session_token(cx: &Cx, token: &str) -> Result<Option<User
     let token_hash = hash_token(token);
     let mut db = db(cx);
     let session = match Session::filter_by_token_hash(token_hash)
-        .first(&mut db)
+        .first()
+        .exec(&mut db)
         .await
     {
-        Ok(s) => s,
-        Err(_) => return Ok(None),
+        Ok(Some(s)) => s,
+        _ => return Ok(None),
     };
     if session.expires_at < now() {
         return Ok(None);
@@ -187,11 +189,12 @@ pub async fn verify_password_reset_token(
     let token_hash = hash_token(token);
     let mut db = db(cx);
     let prt = match PasswordResetToken::filter_by_token_hash(token_hash)
-        .first(&mut db)
+        .first()
+        .exec(&mut db)
         .await
     {
-        Ok(t) => t,
-        Err(_) => return Ok(None),
+        Ok(Some(t)) => t,
+        _ => return Ok(None),
     };
     if prt.used || prt.expires_at < now() {
         return Ok(None);

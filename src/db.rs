@@ -3,18 +3,16 @@
 use toasty::Db;
 use topcoat::context::{Cx, context};
 
-/// The local SQLite database file, created when it is first opened.
-const DATABASE_URL: &str = "sqlite:data.db";
-
 /// Opens the database with every model in the application.
 ///
-/// The tables come from migrations. After changing a model, generate a migration with
-/// `cargo run -- toasty migration generate` and apply it with
-/// `cargo run -- toasty migration apply`.
+/// The URL comes from `DATABASE_URL` (Postgres in production) and defaults to a
+/// local SQLite file for development.
 pub async fn connect() -> toasty::Result<Db> {
+    let database_url =
+        std::env::var("DATABASE_URL").unwrap_or_else(|_| "sqlite:data.db".to_owned());
     Db::builder()
         .models(toasty::models!(crate::*))
-        .connect(DATABASE_URL)
+        .connect(&database_url)
         .await
 }
 

@@ -208,32 +208,31 @@ async fn reset_page(cx: &Cx, token: String) -> Result<impl View> {
 #[page(POST "/reset")]
 async fn reset_submit(cx: &Cx, Form(input): Form<ResetForm>) -> Result<impl View> {
     let token = input.token.clone();
-    if let Some((prt, user)) = auth::verify_password_reset_token(cx, &token).await? {
-        // Update password
+    let success = if let Some((prt, user)) = auth::verify_password_reset_token(cx, &token).await? {
         let new_hash = auth::hash_password(&input.password)?;
         let mut db = db(cx);
         let mut u = auth::User::get_by_id(&mut db, &user.id).await?;
         u.update().password_hash(new_hash).exec(&mut db).await?;
         let _ = auth::consume_password_reset_token(cx, prt.id).await;
         let _ = auth::delete_all_sessions_for_user(cx, user.id).await;
-        Ok(view! {
-            <main class="mx-auto max-w-md px-4 py-16">
-                card(
-                    card_header(card_title("Password reset"))
-                    card_content(<p>"Your password has been reset. You can now log in."</p> <a href="/login">"Log in"</a>)
-                )
-            </main>
-        })
+        true
     } else {
-        Ok(view! {
-            <main class="mx-auto max-w-md px-4 py-16">
-                card(
-                    card_header(card_title("Invalid or expired link"))
-                    card_content(<p>"This reset link is no longer valid."</p>)
+        false
+    };
+    Ok(view! {
+        <main class="mx-auto max-w-md px-4 py-16">
+            card(
+                card_header(card_title(if success { "Password reset" } else { "Invalid or expired link" }))
+                card_content(
+                    if success {
+                        <p>"Your password has been reset. You can now log in." <a href="/login">"Log in"</a></p>
+                    } else {
+                        <p>"This reset link is no longer valid."</p>
+                    }
                 )
-            </main>
-        })
-    }
+            )
+        </main>
+    })
 }
 
 fn session_token(cx: &Cx) -> Option<String> {

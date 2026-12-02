@@ -19,4 +19,4 @@ Rich text editing uses [TipTap](https://tiptap.dev).
    `topcoat asset bundle && cargo run`
 4. Apply migrations automatically on startup.
 
-See `demo.webm` and `screenshots/` for a walkthrough of the UI.
+See `demo.gif`, `demo.webm` and `screenshots/` for a walkthrough of the UI.

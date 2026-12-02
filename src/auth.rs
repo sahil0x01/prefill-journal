@@ -4,12 +4,14 @@ use topcoat::{
     context::{Cx, context},
     mail::{Mail, Mailbox, send},
     router::{
-        content::Form, error::{SeeOther, see_other}, href, page, route,
+        content::Form,
+        error::{SeeOther, see_other},
+        href, page, route,
     },
     view::{View, view},
 };
 
-use crate::{User, db, hash_password, new_token, now, verify_password, SessionStore, APP_URL};
+use crate::{APP_URL, SessionStore, User, db, hash_password, new_token, now, verify_password};
 
 #[derive(Deserialize)]
 struct LoginForm {
@@ -180,7 +182,12 @@ pub async fn verify(cx: &Cx) -> Result<impl View> {
         {
             let verified = true;
             let verification_token: Option<String> = None;
-            toasty::update!(user { verified, verification_token }).exec(&mut db).await?;
+            toasty::update!(user {
+                verified,
+                verification_token
+            })
+            .exec(&mut db)
+            .await?;
             success = true;
         }
     }
@@ -226,7 +233,12 @@ pub async fn forgot(cx: &Cx, Form(form): Form<ForgotForm>) -> Result<SeeOther> {
         let expires = now() + 3600;
         let reset_token = Some(token.clone());
         let reset_expires = expires;
-        toasty::update!(user { reset_token, reset_expires }).exec(&mut db).await?;
+        toasty::update!(user {
+            reset_token,
+            reset_expires
+        })
+        .exec(&mut db)
+        .await?;
 
         let link = format!("{}/reset?token={}", APP_URL, token);
         let body = format!(
@@ -282,9 +294,13 @@ pub async fn reset(cx: &Cx, Form(form): Form<ResetForm>) -> Result<SeeOther> {
             let password_hash = hash_password(&form.password);
             let reset_token: Option<String> = None;
             let reset_expires = 0i64;
-            toasty::update!(user { password_hash, reset_token, reset_expires })
-                .exec(&mut db)
-                .await?;
+            toasty::update!(user {
+                password_hash,
+                reset_token,
+                reset_expires
+            })
+            .exec(&mut db)
+            .await?;
             return Ok(see_other("/login"));
         }
     }

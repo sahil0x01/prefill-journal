@@ -3,7 +3,11 @@ use topcoat::view::ViewExt;
 use topcoat::{
     Result,
     context::Cx,
-    router::{content::Form, error::{SeeOther, see_other}, href, page, route},
+    router::{
+        content::Form,
+        error::{SeeOther, see_other},
+        href, page, route,
+    },
     view::{View, view},
 };
 
@@ -27,7 +31,8 @@ pub async fn journal(cx: &Cx) -> Result<impl View> {
         return Ok(view! {
             <h1>"Journal"</h1>
             <p><a href=(href!(crate::auth::login_page))>"Log in"</a> " to view your journal."</p>
-        }.boxed());
+        }
+        .boxed());
     };
 
     let mut db = db(cx);
@@ -54,7 +59,8 @@ pub async fn journal(cx: &Cx) -> Result<impl View> {
                 }
             </ul>
         }
-    }.boxed())
+    }
+    .boxed())
 }
 
 #[page("/journal/new")]
@@ -64,7 +70,8 @@ pub async fn new_entry(cx: &Cx) -> Result<impl View> {
         return Ok(view! {
             <h1>"New entry"</h1>
             <p><a href=(href!(crate::auth::login_page))>"Log in"</a> " first."</p>
-        }.boxed());
+        }
+        .boxed());
     }
     Ok(view! {
         <h1>"New entry"</h1>
@@ -114,7 +121,8 @@ pub async fn view_entry(cx: &Cx) -> Result<impl View> {
         return Ok(view! {
             <h1>"Entry"</h1>
             <p><a href=(href!(crate::auth::login_page))>"Log in"</a></p>
-        }.boxed());
+        }
+        .boxed());
     };
     let id = topcoat::router::query_params::<ViewQuery>(cx)
         .ok()
@@ -132,12 +140,14 @@ pub async fn view_entry(cx: &Cx) -> Result<impl View> {
         return Ok(view! {
             <h1>"Not found"</h1>
             <p><a href=(href!(crate::journal::journal))>"Back"</a></p>
-        }.boxed());
+        }
+        .boxed());
     };
 
     Ok(view! {
         <h1>(entry.title.clone())</h1>
         <div style="border:1px solid #eee; padding:1rem;">(entry.content.clone())</div>
         <p><a href=(href!(crate::journal::journal))>"Back"</a></p>
-    }.boxed())
+    }
+    .boxed())
 }

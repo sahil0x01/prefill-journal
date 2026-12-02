@@ -54,8 +54,7 @@ fn build_mailer() -> Mailer {
             .ok()
             .and_then(|p| p.parse().ok())
             .unwrap_or(587);
-        let username =
-            std::env::var("SMTP_USERNAME").unwrap_or_else(|_| "resend".to_string());
+        let username = std::env::var("SMTP_USERNAME").unwrap_or_else(|_| "resend".to_string());
         let transport = SmtpTransport::starttls(&host)
             .unwrap()
             .port(port)
@@ -131,10 +130,7 @@ pub fn hash_password(password: &str) -> String {
 }
 
 pub fn verify_password(password: &str, hash: &str) -> bool {
-    use argon2::{
-        Argon2, PasswordVerifier,
-        password_hash::PasswordHash,
-    };
+    use argon2::{Argon2, PasswordVerifier, password_hash::PasswordHash};
     let Ok(parsed) = PasswordHash::new(hash) else {
         return false;
     };

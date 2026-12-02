@@ -81,9 +81,10 @@ pub async fn new_entry(cx: &Cx) -> Result<impl View> {
             <input type="hidden" name="content" id="content-input">
             <p><button type="submit">"Save"</button></p>
         </form>
-        <script type="module">
-            (topcoat::view::Unescaped::new_unchecked(r#"import { Editor } from 'https://esm.sh/@tiptap/core@2';
-import StarterKit from 'https://esm.sh/@tiptap/starter-kit@2';
+        <script src="/assets/tiptap.js"></script>
+        <script>
+            (topcoat::view::Unescaped::new_unchecked(r#"const Editor = window.Tiptap.Editor;
+const StarterKit = window.Tiptap.StarterKit;
 const editor = new Editor({ element: document.querySelector('#editor'), extensions: [StarterKit], content: '' });
 document.querySelector('#entry-form').addEventListener('submit', () => {
   document.querySelector('#content-input').value = editor.getHTML();

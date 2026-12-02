@@ -102,7 +102,7 @@ pub async fn create(cx: &Cx, Form(form): Form<NewEntryForm>) -> Result<SeeOther>
         title,
         content,
         created_at: now(),
-    }.boxed())
+    })
     .exec(&mut db)
     .await?;
     Ok(see_other("/journal"))

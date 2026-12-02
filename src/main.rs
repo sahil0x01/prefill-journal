@@ -1,17 +1,218 @@
-use topcoat::{Result, context::Cx, router::{module_router, page}, view::{View, view}};
+mod auth;
+
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use serde::Deserialize;
+use toasty::Db;
+use topcoat::router::RouterBuilderDiscoverExt;
+use topcoat::{
+    Result,
+    context::{Cx, context},
+    cookie::CookieLayer,
+    mail::{FileTransport, Mailer, SmtpTransport},
+    router::{Slot, href, layout, module_router, page},
+    session::{self, TokenHash},
+    view::{View, view},
+};
+
+pub const APP_URL: &str = "http://127.0.0.1:3000";
 
 #[tokio::main]
 async fn main() {
-    topcoat::start(module_router!().build()).await.unwrap();
+    let database_url =
+        std::env::var("DATABASE_URL").unwrap_or_else(|_| "sqlite:prefill.db".to_string());
+
+    let db = Db::builder()
+        .models(toasty::models!(crate::*))
+        .connect(&database_url)
+        .await
+        .unwrap();
+
+    db.push_schema().await.unwrap();
+
+    let mailer = build_mailer();
+
+    topcoat::start(
+        module_router!()
+            .discover()
+            .layer(CookieLayer::new())
+            .with(db)
+            .with(SessionStore::default())
+            .with(mailer)
+            .build(),
+    )
+    .await
+    .unwrap();
+}
+
+fn build_mailer() -> Mailer {
+    if let Ok(key) = std::env::var("RESEND_API_KEY") {
+        let host = std::env::var("SMTP_HOST").unwrap_or_else(|_| "smtp.resend.com".to_string());
+        let port: u16 = std::env::var("SMTP_PORT")
+            .ok()
+            .and_then(|p| p.parse().ok())
+            .unwrap_or(587);
+        let username =
+            std::env::var("SMTP_USERNAME").unwrap_or_else(|_| "resend".to_string());
+        let transport = SmtpTransport::starttls(&host)
+            .unwrap()
+            .port(port)
+            .credentials(username, key)
+            .build();
+        Mailer::new(transport)
+    } else {
+        let outbox = std::env::var("MAIL_OUTBOX").unwrap_or_else(|_| "outbox".to_string());
+        Mailer::new(FileTransport::new(outbox))
+    }
+}
+
+#[derive(Debug, toasty::Model)]
+struct User {
+    #[key]
+    #[auto]
+    id: u64,
+
+    #[unique]
+    email: String,
+
+    password_hash: String,
+
+    verified: bool,
+
+    verification_token: Option<String>,
+
+    reset_token: Option<String>,
+
+    reset_expires: i64,
+}
+
+fn db(cx: &Cx) -> Db {
+    context::<Db>(cx).clone()
+}
+
+pub fn now() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
+}
+
+pub fn new_token() -> String {
+    uuid::Uuid::new_v4().to_string()
+}
+
+pub fn hash_password(password: &str) -> String {
+    use argon2::{
+        Argon2, PasswordHasher,
+        password_hash::{SaltString, rand_core::OsRng},
+    };
+    let salt = SaltString::generate(&mut OsRng);
+    Argon2::default()
+        .hash_password(password.as_bytes(), &salt)
+        .unwrap()
+        .to_string()
+}
+
+pub fn verify_password(password: &str, hash: &str) -> bool {
+    use argon2::{
+        Argon2, PasswordVerifier,
+        password_hash::{PasswordHash, PasswordHasher},
+    };
+    let Ok(parsed) = PasswordHash::new(hash) else {
+        return false;
+    };
+    Argon2::default()
+        .verify_password(password.as_bytes(), &parsed)
+        .is_ok()
+}
+
+#[derive(Clone, Default)]
+pub struct SessionStore {
+    sessions: Arc<Mutex<HashMap<TokenHash, u64>>>,
+}
+
+impl SessionStore {
+    pub fn insert(&self, hash: TokenHash, user_id: u64) {
+        self.sessions
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(hash, user_id);
+    }
+
+    pub fn get(&self, hash: &TokenHash) -> Option<u64> {
+        self.sessions
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(hash)
+            .copied()
+    }
+
+    pub fn remove(&self, hash: &TokenHash) {
+        self.sessions
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(hash);
+    }
+}
+
+async fn current_user(cx: &Cx) -> Result<Option<User>> {
+    let Some(token_hash) = session::token_hash(cx).await? else {
+        return Ok(None);
+    };
+    let Some(user_id) = context::<SessionStore>(cx).get(&token_hash) else {
+        return Ok(None);
+    };
+    let mut db = db(cx);
+    Ok(User::get_by_id(&mut db, user_id).await.ok())
+}
+
+#[layout]
+async fn root(cx: &Cx, slot: Slot<'_>) -> Result<impl View> {
+    let user = current_user(cx).await?;
+    Ok(view! {
+        <!DOCTYPE html>
+        <html>
+            <head>
+                <title>"Prefill Journal"</title>
+                topcoat::dev::script()
+            </head>
+            <body>
+                <nav style="display:flex; gap:1rem; padding:1rem; border-bottom:1px solid #ccc;">
+                    <a href=(href!(home))><strong>"Prefill Journal"</strong></a>
+                    if let Some(u) = &user {
+                        <span>(u.email.clone())</span>
+                        <form method="post" action=(href!(crate::auth::logout)) style="display:inline">
+                            <button type="submit">"Log out"</button>
+                        </form>
+                    } else {
+                        <a href=(href!(crate::auth::login_page))>"Log in"</a>
+                        <a href=(href!(crate::auth::register_page))>"Register"</a>
+                    }
+                </nav>
+                <main style="padding:1rem;">(slot)</main>
+            </body>
+        </html>
+    })
 }
 
 #[page]
 async fn home(cx: &Cx) -> Result<impl View> {
+    let user = current_user(cx).await?;
     Ok(view! {
-        <!DOCTYPE html>
-        <html>
-            <head><title>"Prefill Journal"</title> topcoat::dev::script()</head>
-            <body><h1>"Prefill Journal"</h1></body>
-        </html>
+        <h1>"Prefill Journal"</h1>
+        if let Some(u) = user {
+            <p>"Welcome, "(u.email)"."</p>
+            <p>"Your journal is coming soon."</p>
+        } else {
+            <p>"An open source, end-to-end encrypted journaling web app."</p>
+            <p>
+                <a href=(href!(crate::auth::login_page))>"Log in"</a>
+                " or "
+                <a href=(href!(crate::auth::register_page))>"create an account"</a>
+                "."
+            </p>
+        }
     })
 }

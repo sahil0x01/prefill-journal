@@ -180,8 +180,8 @@ pub async fn verify(cx: &Cx) -> Result<impl View> {
             .into_iter()
             .find(|u| u.verification_token.as_deref() == Some(&token))
         {
-            user.verified = true;
-            user.verification_token = None;
+            let verified = true;
+            let verification_token: Option<String> = None;
             toasty::update!(user { verified, verification_token }).exec(&mut db).await?;
             return Ok(view! {
                 <h1>"Email verified"</h1>
@@ -223,8 +223,8 @@ pub async fn forgot(cx: &Cx, Form(form): Form<ForgotForm>) -> Result<SeeOther> {
     if let Some(mut user) = users.into_iter().find(|u| u.email == email) {
         let token = new_token();
         let expires = now() + 3600;
-        user.reset_token = Some(token.clone());
-        user.reset_expires = expires;
+        let reset_token = Some(token.clone());
+        let reset_expires = expires;
         toasty::update!(user { reset_token, reset_expires }).exec(&mut db).await?;
 
         let link = format!("{}/reset?token={}", APP_URL, token);
@@ -278,9 +278,9 @@ pub async fn reset(cx: &Cx, Form(form): Form<ResetForm>) -> Result<SeeOther> {
         .find(|u| u.reset_token.as_deref() == Some(&form.token))
     {
         if user.reset_expires > now() {
-            user.password_hash = hash_password(&form.password);
-            user.reset_token = None;
-            user.reset_expires = 0;
+            let password_hash = hash_password(&form.password);
+            let reset_token: Option<String> = None;
+            let reset_expires = 0i64;
             toasty::update!(user { password_hash, reset_token, reset_expires })
                 .exec(&mut db)
                 .await?;

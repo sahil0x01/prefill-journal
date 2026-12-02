@@ -1,4 +1,5 @@
 mod auth;
+mod journal;
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -88,6 +89,21 @@ struct User {
     reset_expires: i64,
 }
 
+pub #[derive(Debug, toasty::Model)]
+struct Entry {
+    #[key]
+    #[auto]
+    id: u64,
+
+    user_id: u64,
+
+    title: String,
+
+    content: String,
+
+    created_at: i64,
+}
+
 fn db(cx: &Cx) -> Db {
     context::<Db>(cx).clone()
 }
@@ -157,7 +173,7 @@ impl SessionStore {
     }
 }
 
-async fn current_user(cx: &Cx) -> Result<Option<User>> {
+pub async fn current_user(cx: &Cx) -> Result<Option<User>> {
     let Some(token_hash) = session::token_hash(cx).await? else {
         return Ok(None);
     };

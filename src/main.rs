@@ -89,7 +89,7 @@ struct User {
     reset_expires: i64,
 }
 
-pub #[derive(Debug, toasty::Model)]
+#[derive(Debug, toasty::Model)]
 struct Entry {
     #[key]
     #[auto]

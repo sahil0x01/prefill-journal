@@ -245,40 +245,6 @@ impl topcoat::session::TokenStore for AppCookieTokenStore {
     }
 }
 
-    fn write<'a>(
-        &'a self,
-        cx: &'a Cx,
-        token: topcoat::session::Token,
-        max_age: std::time::Duration,
-    ) -> topcoat::session::TokenStoreFuture<'a, ()> {
-        Box::pin(async move {
-            let max_age = topcoat::cookie::time::Duration::try_from(max_age)?;
-            let name = if self.secure { "__Host-session" } else { "session" };
-            let mut jar = topcoat::cookie::cookies(cx)
-                .override_max_age(max_age)
-                .override_http_only(true)
-                .override_same_site(topcoat::cookie::SameSite::Lax)
-                .override_path("/")
-                .override_secure(self.secure);
-            if self.secure {
-                jar = jar.override_prefix_host();
-            }
-            jar.add(topcoat::cookie::Cookie::new(name, token.encode()));
-            Ok(())
-        })
-    }
-
-    fn delete<'a>(&'a self, cx: &'a Cx) -> topcoat::session::TokenStoreFuture<'a, ()> {
-        Box::pin(async move {
-            let name = if self.secure { "__Host-session" } else { "session" };
-            topcoat::cookie::cookies(cx)
-                .override_secure(self.secure)
-                .remove(topcoat::cookie::Cookie::new(name, ""));
-            Ok(())
-        })
-    }
-}
-
 pub(crate) async fn current_user(cx: &Cx) -> Result<Option<User>> {
     let Some(token_hash) = session::token_hash(cx).await? else {
         return Ok(None);

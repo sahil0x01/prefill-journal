@@ -87,6 +87,7 @@ pub async fn new_entry(cx: &Cx) -> Result<impl View> {
 const StarterKit = window.Tiptap.StarterKit;
 const editor = new Editor({ element: document.querySelector('#editor'), extensions: [StarterKit], content: '' });
 document.querySelector('#entry-form').addEventListener('submit', () => {
+  console.log('submit fired, html=', editor.getHTML());
   document.querySelector('#content-input').value = editor.getHTML();
 });"#))
         </script>

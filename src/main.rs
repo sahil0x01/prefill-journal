@@ -6,8 +6,8 @@ use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use toasty::Db;
-use topcoat::router::RouterBuilderDiscoverExt;
 use topcoat::cookie::Cookies;
+use topcoat::router::RouterBuilderDiscoverExt;
 use topcoat::{
     Result,
     context::{Cx, context},
@@ -41,9 +41,9 @@ async fn main() {
             .layer(CookieLayer::new())
             .with(db)
             .with(SessionStore::default())
-            .with(topcoat::session::SessionTokenStore::new(AppCookieTokenStore::new(
-                std::env::var("PREFILL_INSECURE_COOKIES").is_err(),
-            )))
+            .with(topcoat::session::SessionTokenStore::new(
+                AppCookieTokenStore::new(std::env::var("PREFILL_INSECURE_COOKIES").is_err()),
+            ))
             .with(mailer)
             .build(),
     )
@@ -184,7 +184,10 @@ impl AppCookieTokenStore {
 }
 
 impl topcoat::session::TokenStore for AppCookieTokenStore {
-    fn read<'a>(&'a self, cx: &'a Cx) -> topcoat::session::TokenStoreFuture<'a, Option<topcoat::session::Token>> {
+    fn read<'a>(
+        &'a self,
+        cx: &'a Cx,
+    ) -> topcoat::session::TokenStoreFuture<'a, Option<topcoat::session::Token>> {
         let secure = self.secure;
         Box::pin(async move {
             let name = if secure { "__Host-session" } else { "session" };
@@ -306,10 +309,13 @@ async fn home(cx: &Cx) -> Result<impl View> {
     })
 }
 
-
 #[route(GET "/assets/tiptap.js")]
-pub async fn tiptap_js(cx: &Cx) -> Result<topcoat::router::response::Response<topcoat::router::Body>> {
-    let mut response = topcoat::router::response::Response::new(topcoat::router::Body::from(include_str!("../assets/tiptap.js")));
+pub async fn tiptap_js(
+    cx: &Cx,
+) -> Result<topcoat::router::response::Response<topcoat::router::Body>> {
+    let mut response = topcoat::router::response::Response::new(topcoat::router::Body::from(
+        include_str!("../assets/tiptap.js"),
+    ));
     response.headers_mut().insert(
         "content-type",
         http::HeaderValue::from_static("text/javascript; charset=utf-8"),

@@ -7,6 +7,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use toasty::Db;
 use topcoat::router::RouterBuilderDiscoverExt;
+use topcoat::cookie::Cookies;
 use topcoat::{
     Result,
     context::{Cx, context},
@@ -184,14 +185,65 @@ impl AppCookieTokenStore {
 
 impl topcoat::session::TokenStore for AppCookieTokenStore {
     fn read<'a>(&'a self, cx: &'a Cx) -> topcoat::session::TokenStoreFuture<'a, Option<topcoat::session::Token>> {
+        let secure = self.secure;
         Box::pin(async move {
-            let name = if self.secure { "__Host-session" } else { "session" };
+            let name = if secure { "__Host-session" } else { "session" };
             let Some(cookie) = topcoat::cookie::cookies(cx).get(name) else {
                 return Ok(None);
             };
             Ok(topcoat::session::Token::decode(cookie.value_trimmed()).ok())
         })
     }
+
+    fn write<'a>(
+        &'a self,
+        cx: &'a Cx,
+        token: topcoat::session::Token,
+        max_age: std::time::Duration,
+    ) -> topcoat::session::TokenStoreFuture<'a, ()> {
+        let secure = self.secure;
+        Box::pin(async move {
+            let max_age = topcoat::cookie::time::Duration::try_from(max_age)?;
+            let name = if secure { "__Host-session" } else { "session" };
+            if secure {
+                topcoat::cookie::cookies(cx)
+                    .override_max_age(max_age)
+                    .override_http_only(true)
+                    .override_same_site(topcoat::cookie::SameSite::Lax)
+                    .override_path("/")
+                    .override_secure(true)
+                    .override_prefix_host()
+                    .add(topcoat::cookie::Cookie::new(name, token.encode()));
+            } else {
+                topcoat::cookie::cookies(cx)
+                    .override_max_age(max_age)
+                    .override_http_only(true)
+                    .override_same_site(topcoat::cookie::SameSite::Lax)
+                    .override_path("/")
+                    .override_secure(false)
+                    .add(topcoat::cookie::Cookie::new(name, token.encode()));
+            }
+            Ok(())
+        })
+    }
+
+    fn delete<'a>(&'a self, cx: &'a Cx) -> topcoat::session::TokenStoreFuture<'a, ()> {
+        let secure = self.secure;
+        Box::pin(async move {
+            let name = if secure { "__Host-session" } else { "session" };
+            if secure {
+                topcoat::cookie::cookies(cx)
+                    .override_secure(true)
+                    .remove(topcoat::cookie::Cookie::new(name, ""));
+            } else {
+                topcoat::cookie::cookies(cx)
+                    .override_secure(false)
+                    .remove(topcoat::cookie::Cookie::new(name, ""));
+            }
+            Ok(())
+        })
+    }
+}
 
     fn write<'a>(
         &'a self,

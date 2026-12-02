@@ -1,0 +1,12 @@
+From: noreply@example.com
+Date: Wed, 02 Dec 2026 04:37:56 +0000
+Message-ID: <d3a65d4328484f1c911d0c45df9daca1@example.com>
+To: test@example.com
+Subject: Reset your Prefill Journal password
+MIME-Version: 1.0
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: 7bit
+
+Reset your Prefill Journal password by opening this link:
+http://127.0.0.1:3000/reset?token=f2a42224-6c86-4560-8a8f-3468dd9c2d88
+

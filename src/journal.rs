@@ -1,5 +1,6 @@
 use serde::Deserialize;
 use toasty::Db;
+use topcoat::view::ViewExt;
 use topcoat::{
     Result,
     context::Cx,
@@ -27,7 +28,7 @@ pub async fn journal(cx: &Cx) -> Result<impl View> {
         return Ok(view! {
             <h1>"Journal"</h1>
             <p><a href=(href!(crate::auth::login_page))>"Log in"</a> " to view your journal."</p>
-        });
+        }.boxed());
     };
 
     let mut db = db(cx);
@@ -54,7 +55,7 @@ pub async fn journal(cx: &Cx) -> Result<impl View> {
                 }
             </ul>
         }
-    })
+    }.boxed())
 }
 
 #[page("/journal/new")]
@@ -64,7 +65,7 @@ pub async fn new_entry(cx: &Cx) -> Result<impl View> {
         return Ok(view! {
             <h1>"New entry"</h1>
             <p><a href=(href!(crate::auth::login_page))>"Log in"</a> " first."</p>
-        });
+        }.boxed());
     }
     Ok(view! {
         <h1>"New entry"</h1>
@@ -82,7 +83,7 @@ pub async fn new_entry(cx: &Cx) -> Result<impl View> {
             "  document.querySelector('#content-input').value = editor.getHTML();"
             "});"
         </script>
-    })
+    }.boxed())
 }
 
 #[route(POST "/journal")]
@@ -101,7 +102,7 @@ pub async fn create(cx: &Cx, Form(form): Form<NewEntryForm>) -> Result<SeeOther>
         title,
         content,
         created_at: now(),
-    })
+    }.boxed())
     .exec(&mut db)
     .await?;
     Ok(see_other("/journal"))
@@ -114,7 +115,7 @@ pub async fn view_entry(cx: &Cx) -> Result<impl View> {
         return Ok(view! {
             <h1>"Entry"</h1>
             <p><a href=(href!(crate::auth::login_page))>"Log in"</a></p>
-        });
+        }.boxed());
     };
     let id = topcoat::router::query_params::<ViewQuery>(cx)
         .ok()
@@ -132,12 +133,12 @@ pub async fn view_entry(cx: &Cx) -> Result<impl View> {
         return Ok(view! {
             <h1>"Not found"</h1>
             <p><a href=(href!(crate::journal::journal))>"Back"</a></p>
-        });
+        }.boxed());
     };
 
     Ok(view! {
         <h1>(entry.title.clone())</h1>
         <div style="border:1px solid #eee; padding:1rem;">(entry.content.clone())</div>
         <p><a href=(href!(crate::journal::journal))>"Back"</a></p>
-    })
+    }.boxed())
 }

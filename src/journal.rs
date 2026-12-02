@@ -86,6 +86,7 @@ pub async fn new_entry(cx: &Cx) -> Result<impl View> {
             (topcoat::view::Unescaped::new_unchecked(r#"const Editor = window.Tiptap.Editor;
 const StarterKit = window.Tiptap.StarterKit;
 const editor = new Editor({ element: document.querySelector('#editor'), extensions: [StarterKit], content: '' });
+window.editor = editor;
 document.querySelector('#entry-form').addEventListener('submit', () => {
   console.log('submit fired, html=', editor.getHTML());
   document.querySelector('#content-input').value = editor.getHTML();

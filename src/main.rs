@@ -40,6 +40,9 @@ async fn main() {
             .layer(CookieLayer::new())
             .with(db)
             .with(SessionStore::default())
+            .with(topcoat::session::SessionTokenStore::new(AppCookieTokenStore::new(
+                std::env::var("PREFILL_INSECURE_COOKIES").is_err(),
+            )))
             .with(mailer)
             .build(),
     )
@@ -165,6 +168,62 @@ impl SessionStore {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .remove(hash);
+    }
+}
+
+#[derive(Clone)]
+pub struct AppCookieTokenStore {
+    secure: bool,
+}
+
+impl AppCookieTokenStore {
+    pub fn new(secure: bool) -> Self {
+        Self { secure }
+    }
+}
+
+impl topcoat::session::TokenStore for AppCookieTokenStore {
+    fn read<'a>(&'a self, cx: &'a Cx) -> topcoat::session::TokenStoreFuture<'a, Option<topcoat::session::Token>> {
+        Box::pin(async move {
+            let name = if self.secure { "__Host-session" } else { "session" };
+            let Some(cookie) = topcoat::cookie::cookies(cx).get(name) else {
+                return Ok(None);
+            };
+            Ok(topcoat::session::Token::decode(cookie.value_trimmed()).ok())
+        })
+    }
+
+    fn write<'a>(
+        &'a self,
+        cx: &'a Cx,
+        token: topcoat::session::Token,
+        max_age: std::time::Duration,
+    ) -> topcoat::session::TokenStoreFuture<'a, ()> {
+        Box::pin(async move {
+            let max_age = topcoat::cookie::time::Duration::try_from(max_age)?;
+            let name = if self.secure { "__Host-session" } else { "session" };
+            let mut jar = topcoat::cookie::cookies(cx)
+                .override_max_age(max_age)
+                .override_http_only(true)
+                .override_same_site(topcoat::cookie::SameSite::Lax)
+                .override_path("/")
+                .override_secure(self.secure);
+            if self.secure {
+                jar = jar.override_prefix_host();
+            }
+            jar.add(topcoat::cookie::Cookie::new(name, token.encode()));
+            Ok(())
+        })
+    }
+
+    fn delete<'a>(&'a self, cx: &'a Cx) -> topcoat::session::TokenStoreFuture<'a, ()> {
+        Box::pin(async move {
+            let name = if self.secure { "__Host-session" } else { "session" };
+            topcoat::cookie::cookies(cx)
+                .override_secure(self.secure)
+                .remove(topcoat::cookie::Cookie::new(name, ""));
+            Ok(())
+        })
     }
 }
 

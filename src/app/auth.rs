@@ -13,7 +13,7 @@ use topcoat::{
 
 use crate::components::{
     button::button,
-    card::{card, card_content, card_header, card_title},
+    card::{card, card_content, card_description, card_header, card_title},
     input::input,
 };
 use crate::db::db;
@@ -138,7 +138,7 @@ async fn login_submit(cx: &Cx, Form(input): Form<LoginForm>) -> Result<impl View
 }
 
 #[page(POST "/logout")]
-async fn logout(cx: &Cx) -> Result<impl View> {
+async fn logout(cx: &Cx) -> Result<()> {
     if let Some(token) = session_token(cx) {
         let _ = auth::delete_session(cx, &token).await;
     }

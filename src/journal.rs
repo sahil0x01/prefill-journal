@@ -7,7 +7,7 @@ use topcoat::{
         content::Form,
         error::{SeeOther, see_other},
         href, page,
-        response::{AsyncIntoResponse, IntoResponse},
+        response::IntoResponse,
         route,
     },
     view::{View, view},
@@ -64,13 +64,13 @@ fn requested_entry_id(cx: &Cx) -> Result<u64> {
     Ok(id)
 }
 
-fn edit_entry_view(
-    cx: &Cx,
+fn edit_entry_view<'a>(
+    cx: &'a Cx,
     entry_id: u64,
     title: &str,
     content: &str,
     title_error: bool,
-) -> topcoat::view::BoxView<'static> {
+) -> impl View + 'a {
     let title = title.to_owned();
     let content = content.to_owned();
     view! {
@@ -91,7 +91,6 @@ fn edit_entry_view(
         </script>
         <p><a href=(format!("/journal/view?id={}", entry_id))>"Cancel"</a></p>
     }
-    .boxed()
 }
 
 #[topcoat::router::query_params(error = bad_request)]
@@ -204,13 +203,7 @@ pub async fn edit_entry(cx: &Cx) -> Result<impl View> {
         .boxed());
     };
 
-    Ok(edit_entry_view(
-        cx,
-        entry.id,
-        &entry.title,
-        &entry.content,
-        false,
-    ))
+    Ok(edit_entry_view(cx, entry.id, &entry.title, &entry.content, false).boxed())
 }
 
 #[route(POST "/journal/edit")]
@@ -234,11 +227,8 @@ pub async fn update(
     }
     let title = form.title.trim().to_string();
     if title.is_empty() {
-        return Ok(
-            edit_entry_view(cx, entry.id, &form.title, &form.content, true)
-                .async_into_response(cx)
-                .await?,
-        );
+        let view = edit_entry_view(cx, entry.id, &form.title, &form.content, true);
+        return Ok(view.first().await?.into_response(cx)?);
     }
     let content = form.content;
     toasty::update!(entry { title, content })

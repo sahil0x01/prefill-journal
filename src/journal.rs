@@ -6,7 +6,9 @@ use topcoat::{
     router::{
         content::Form,
         error::{SeeOther, see_other},
-        href, page, route,
+        href, page,
+        response::{AsyncIntoResponse, IntoResponse},
+        route,
     },
     view::{View, view},
 };
@@ -53,6 +55,42 @@ async fn owned_entry(cx: &Cx, user: &User, id: u64) -> Result<Option<Entry>> {
         .await?
         .into_iter()
         .find(|e| e.id == id && e.user_id == user.id))
+}
+
+fn requested_entry_id(cx: &Cx) -> Result<u64> {
+    let Some(id) = topcoat::router::query_params::<ViewQuery>(cx)?.id else {
+        return Err(topcoat::router::error::bad_request("missing entry id").into());
+    };
+    Ok(id)
+}
+
+fn edit_entry_view(
+    entry_id: u64,
+    title: &str,
+    content: &str,
+    title_error: bool,
+) -> topcoat::view::BoxView<'static> {
+    let title = title.to_owned();
+    let content = content.to_owned();
+    view! {
+        <h1>"Edit entry"</h1>
+        if title_error {
+            <p style="color: red">"Title is required."</p>
+        }
+        <form method="post" action=(href!(crate::journal::update)) id="entry-form">
+            <input type="hidden" name="id" value=(entry_id.to_string())>
+            <p><input type="text" name="title" value=(title) placeholder="Title" required="" style="width:100%"></p>
+            <div id="editor" style="border:1px solid #ccc; min-height:12rem; padding:0.5rem;"></div>
+            <input type="hidden" name="content" id="content-input" value=(content.clone())>
+            <p><button type="submit">"Save changes"</button></p>
+        </form>
+        <script src="/assets/tiptap.js"></script>
+        <script>
+            (topcoat::view::Unescaped::new_unchecked(editor_script(&content)))
+        </script>
+        <p><a href=(format!("/journal/view?id={}", entry_id))>"Cancel"</a></p>
+    }
+    .boxed()
 }
 
 #[topcoat::router::query_params(error = bad_request)]
@@ -155,10 +193,7 @@ pub async fn edit_entry(cx: &Cx) -> Result<impl View> {
         }
         .boxed());
     };
-    let id = topcoat::router::query_params::<ViewQuery>(cx)
-        .ok()
-        .and_then(|q| q.id)
-        .unwrap_or(0);
+    let id = requested_entry_id(cx)?;
 
     let Some(entry) = owned_entry(cx, &user, id).await? else {
         return Ok(view! {
@@ -168,45 +203,44 @@ pub async fn edit_entry(cx: &Cx) -> Result<impl View> {
         .boxed());
     };
 
-    Ok(view! {
-        <h1>"Edit entry"</h1>
-        <form method="post" action=(href!(crate::journal::update)) id="entry-form">
-            <input type="hidden" name="id" value=(entry.id.to_string())>
-            <p><input type="text" name="title" value=(entry.title.clone()) placeholder="Title" required="" style="width:100%"></p>
-            <div id="editor" style="border:1px solid #ccc; min-height:12rem; padding:0.5rem;"></div>
-            <input type="hidden" name="content" id="content-input">
-            <p><button type="submit">"Save changes"</button></p>
-        </form>
-        <script src="/assets/tiptap.js"></script>
-        <script>
-            (topcoat::view::Unescaped::new_unchecked(editor_script(&entry.content)))
-        </script>
-        <p><a href=(format!("/journal/view?id={}", entry.id))>"Cancel"</a></p>
-    }
-    .boxed())
+    Ok(edit_entry_view(
+        entry.id,
+        &entry.title,
+        &entry.content,
+        false,
+    ))
 }
 
 #[route(POST "/journal/edit")]
-pub async fn update(cx: &Cx, Form(form): Form<EditEntryForm>) -> Result<SeeOther> {
+pub async fn update(
+    cx: &Cx,
+    Form(form): Form<EditEntryForm>,
+) -> Result<topcoat::router::response::Response<topcoat::router::Body>> {
     let Some(user) = current_user(cx).await? else {
-        return Ok(see_other("/login"));
+        return Ok(see_other("/login").into_response(cx)?);
     };
-    let title = form.title.trim().to_string();
-    if title.is_empty() {
-        return Ok(see_other(format!("/journal/edit?id={}", form.id)));
-    }
     let mut db = db(cx);
-    let Some(mut entry) = Entry::get_by_id(&mut db, form.id).await.ok() else {
-        return Ok(see_other("/journal"));
+    let mut entry = match Entry::get_by_id(&mut db, form.id).await {
+        Ok(entry) => entry,
+        Err(error) if error.is_record_not_found() => {
+            return Ok(see_other("/journal").into_response(cx)?);
+        }
+        Err(error) => return Err(error.into()),
     };
     if entry.user_id != user.id {
-        return Ok(see_other("/journal"));
+        return Ok(see_other("/journal").into_response(cx)?);
+    }
+    let title = form.title.trim().to_string();
+    if title.is_empty() {
+        return Ok(edit_entry_view(entry.id, &form.title, &form.content, true)
+            .async_into_response(cx)
+            .await?);
     }
     let content = form.content;
     toasty::update!(entry { title, content })
         .exec(&mut db)
         .await?;
-    Ok(see_other(format!("/journal/view?id={}", form.id)))
+    Ok(see_other(format!("/journal/view?id={}", form.id)).into_response(cx)?)
 }
 
 #[page("/journal/view")]
@@ -219,10 +253,7 @@ pub async fn view_entry(cx: &Cx) -> Result<impl View> {
         }
         .boxed());
     };
-    let id = topcoat::router::query_params::<ViewQuery>(cx)
-        .ok()
-        .and_then(|q| q.id)
-        .unwrap_or(0);
+    let id = requested_entry_id(cx)?;
 
     let entry = owned_entry(cx, &user, id).await?;
 
@@ -262,5 +293,14 @@ mod tests {
         let script = editor_script("<p>Hello</p>");
         assert!(script.contains(r#"content: "\u003cp>Hello\u003c/p>""#));
         assert!(script.contains("editor.getHTML()"));
+    }
+
+    #[test]
+    fn js_string_literal_escapes_line_separators() {
+        let literal = js_string_literal("a\u{2028}b\u{2029}c");
+        assert!(literal.contains("\\u2028"));
+        assert!(literal.contains("\\u2029"));
+        assert!(!literal.contains('\u{2028}'));
+        assert!(!literal.contains('\u{2029}'));
     }
 }

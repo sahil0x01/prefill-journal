@@ -31,7 +31,14 @@ async fn main() {
         .await
         .unwrap();
 
-    db.push_schema().await.unwrap();
+    if let Err(err) = db.push_schema().await {
+        // Allow restarting against a database whose schema is already present.
+        // Toasty's push_schema is not idempotent, so a second boot would
+        // otherwise fail with "table already exists".
+        if !err.to_string().contains("already exists") {
+            panic!("push_schema failed: {err}");
+        }
+    }
 
     let mailer = build_mailer();
 

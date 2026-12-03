@@ -260,7 +260,7 @@ mod tests {
     #[test]
     fn editor_script_embeds_initial_content() {
         let script = editor_script("<p>Hello</p>");
-        assert!(script.contains("content: \"<p>Hello</p>\""));
+        assert!(script.contains(r#"content: "\u003cp>Hello\u003c/p>""#));
         assert!(script.contains("editor.getHTML()"));
     }
 }

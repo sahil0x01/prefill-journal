@@ -203,12 +203,9 @@ pub async fn update(cx: &Cx, Form(form): Form<EditEntryForm>) -> Result<SeeOther
         return Ok(see_other("/journal"));
     }
     let content = form.content;
-    toasty::update!(entry {
-        title,
-        content
-    })
-    .exec(&mut db)
-    .await?;
+    toasty::update!(entry { title, content })
+        .exec(&mut db)
+        .await?;
     Ok(see_other(format!("/journal/view?id={}", form.id)))
 }
 
@@ -266,5 +263,4 @@ mod tests {
         assert!(script.contains("content: \"<p>Hello</p>\""));
         assert!(script.contains("editor.getHTML()"));
     }
-    .boxed())
 }

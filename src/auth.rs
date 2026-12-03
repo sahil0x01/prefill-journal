@@ -11,9 +11,7 @@ use topcoat::{
     view::{View, view},
 };
 
-use crate::{
-    SessionStore, User, app_url, db, hash_password, new_token, now, verify_password,
-};
+use crate::{SessionStore, User, app_url, db, hash_password, new_token, now, verify_password};
 
 #[derive(Deserialize)]
 struct LoginForm {

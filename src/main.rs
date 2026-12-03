@@ -336,13 +336,10 @@ pub async fn tiptap_js(
 }
 
 #[route(GET "/health")]
-pub async fn health(
-    cx: &Cx,
-) -> Result<topcoat::router::response::Response<topcoat::router::Body>> {
+pub async fn health(cx: &Cx) -> Result<topcoat::router::response::Response<topcoat::router::Body>> {
     let mut db = db(cx);
     User::all().exec(&mut db).await?;
-    let mut response =
-        topcoat::router::response::Response::new(topcoat::router::Body::from("ok"));
+    let mut response = topcoat::router::response::Response::new(topcoat::router::Body::from("ok"));
     response.headers_mut().insert(
         "content-type",
         http::HeaderValue::from_static("text/plain; charset=utf-8"),

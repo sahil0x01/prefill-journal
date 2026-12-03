@@ -65,6 +65,7 @@ fn requested_entry_id(cx: &Cx) -> Result<u64> {
 }
 
 fn edit_entry_view(
+    cx: &Cx,
     entry_id: u64,
     title: &str,
     content: &str,
@@ -204,6 +205,7 @@ pub async fn edit_entry(cx: &Cx) -> Result<impl View> {
     };
 
     Ok(edit_entry_view(
+        cx,
         entry.id,
         &entry.title,
         &entry.content,
@@ -232,9 +234,11 @@ pub async fn update(
     }
     let title = form.title.trim().to_string();
     if title.is_empty() {
-        return Ok(edit_entry_view(entry.id, &form.title, &form.content, true)
-            .async_into_response(cx)
-            .await?);
+        return Ok(
+            edit_entry_view(cx, entry.id, &form.title, &form.content, true)
+                .async_into_response(cx)
+                .await?,
+        );
     }
     let content = form.content;
     toasty::update!(entry { title, content })

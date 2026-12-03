@@ -147,7 +147,7 @@ pub async fn view_entry(cx: &Cx) -> Result<impl View> {
 
     Ok(view! {
         <h1>(entry.title.clone())</h1>
-        <div style="border:1px solid #eee; padding:1rem;">(entry.content.clone())</div>
+        <div style="border:1px solid #eee; padding:1rem;">(topcoat::view::Unescaped::new_unchecked(entry.content.clone()))</div>
         <p><a href=(href!(crate::journal::journal))>"Back"</a></p>
     }
     .boxed())

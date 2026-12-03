@@ -11,7 +11,9 @@ use topcoat::{
     view::{View, view},
 };
 
-use crate::{APP_URL, SessionStore, User, db, hash_password, new_token, now, verify_password};
+use crate::{
+    SessionStore, User, app_url, db, hash_password, new_token, now, verify_password,
+};
 
 #[derive(Deserialize)]
 struct LoginForm {
@@ -141,7 +143,7 @@ pub async fn register(cx: &Cx, Form(form): Form<RegisterForm>) -> Result<SeeOthe
     .exec(&mut db)
     .await?;
 
-    let link = format!("{}/verify?token={}", APP_URL, token);
+    let link = format!("{}/verify?token={}", app_url(), token);
     let body = format!(
         "Welcome to Prefill Journal!\n\nVerify your email by opening this link:\n{}\n",
         link
@@ -240,7 +242,7 @@ pub async fn forgot(cx: &Cx, Form(form): Form<ForgotForm>) -> Result<SeeOther> {
         .exec(&mut db)
         .await?;
 
-        let link = format!("{}/reset?token={}", APP_URL, token);
+        let link = format!("{}/reset?token={}", app_url(), token);
         let body = format!(
             "Reset your Prefill Journal password by opening this link:\n{}\n",
             link

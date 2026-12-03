@@ -18,7 +18,9 @@ use topcoat::{
     view::{View, view},
 };
 
-pub const APP_URL: &str = "http://127.0.0.1:3000";
+pub fn app_url() -> String {
+    std::env::var("APP_URL").unwrap_or_else(|_| "http://127.0.0.1:3000".to_string())
+}
 
 #[tokio::main]
 async fn main() {
@@ -59,7 +61,10 @@ async fn main() {
 }
 
 fn build_mailer() -> Mailer {
-    if let Ok(key) = std::env::var("RESEND_API_KEY") {
+    if let Some(key) = std::env::var("RESEND_API_KEY")
+        .ok()
+        .filter(|key| !key.trim().is_empty())
+    {
         let host = std::env::var("SMTP_HOST").unwrap_or_else(|_| "smtp.resend.com".to_string());
         let port: u16 = std::env::var("SMTP_PORT")
             .ok()
@@ -326,6 +331,21 @@ pub async fn tiptap_js(
     response.headers_mut().insert(
         "content-type",
         http::HeaderValue::from_static("text/javascript; charset=utf-8"),
+    );
+    Ok(response)
+}
+
+#[route(GET "/health")]
+pub async fn health(
+    cx: &Cx,
+) -> Result<topcoat::router::response::Response<topcoat::router::Body>> {
+    let mut db = db(cx);
+    User::all().exec(&mut db).await?;
+    let mut response =
+        topcoat::router::response::Response::new(topcoat::router::Body::from("ok"));
+    response.headers_mut().insert(
+        "content-type",
+        http::HeaderValue::from_static("text/plain; charset=utf-8"),
     );
     Ok(response)
 }

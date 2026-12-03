@@ -11,10 +11,8 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     && cp target/release/prefill-journal /usr/local/bin/prefill-journal
 
 FROM debian:bookworm-slim
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates curl \
-    && rm -rf /var/lib/apt/lists/* \
-    && useradd --create-home --uid 10001 app \
+COPY --from=builder /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
+RUN useradd --create-home --uid 10001 app \
     && mkdir -p /app/outbox \
     && chown -R app:app /app
 WORKDIR /app
@@ -23,5 +21,5 @@ USER app
 ENV HOST=0.0.0.0 PORT=3000
 EXPOSE 3000
 HEALTHCHECK --interval=5s --timeout=3s --start-period=10s --retries=12 \
-    CMD curl -fsS http://127.0.0.1:3000/health || exit 1
+    CMD bash -c 'exec 3<>/dev/tcp/127.0.0.1/3000 && printf "GET /health HTTP/1.0\r\n\r\n" >&3 && head -n1 <&3 | grep -q " 200 "'
 CMD ["prefill-journal"]

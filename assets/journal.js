@@ -148,7 +148,13 @@
     }
     var scope = root || document;
     var titles = scope.querySelectorAll("[data-cipher-title]");
-    var contents = scope.querySelectorAll("[data-cipher-content]");
+    var contents = Array.prototype.filter.call(
+      scope.querySelectorAll("[data-cipher-content]"),
+      // The entry editor owns its own decryption and loading state.
+      function (element) {
+        return !element.closest("[data-entry-editor]");
+      },
+    );
     for (var t = 0; t < titles.length; t += 1) {
       markTitleLoading(titles[t]);
     }
@@ -414,6 +420,9 @@
     } catch (error) {
       if (ui.results) {
         ui.results.removeAttribute("aria-busy");
+      }
+      if (ui.feed) {
+        ui.feed.textContent = "";
       }
       if (ui.count) {
         ui.count.textContent =

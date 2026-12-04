@@ -102,6 +102,7 @@
     var overlay = document.createElement("div");
     overlay.className = "encrypt-fx";
     overlay.setAttribute("aria-hidden", "true");
+    overlay.setAttribute("data-encrypt-fx", "");
 
     var head = document.createElement("div");
     head.className = "encrypt-fx__head";

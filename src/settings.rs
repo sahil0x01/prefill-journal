@@ -82,7 +82,7 @@ pub async fn settings(cx: &Cx) -> Result<impl View> {
                     <dt>"Entries"</dt>
                     <dd>(count_label)</dd>
                     <dt>"Days"</dt>
-                    <dd>(format!("{} days written", stats.days))</dd>
+                    <dd>(format!("{} {}", stats.days, if stats.days == 1 { "day written" } else { "days written" }))</dd>
                 </dl>
                 <a class="btn btn--primary" href=(href!(crate::journal::export))>"Export journal (.json)"</a>
                 <p class="small muted mt-1">"A complete copy of your entries, formatted for backup or moving elsewhere."</p>

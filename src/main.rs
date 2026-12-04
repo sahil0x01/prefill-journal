@@ -494,6 +494,11 @@ async fn home(cx: &Cx) -> Result<impl View> {
     } else {
         "entries"
     };
+    let days_label = if stats.days == 1 {
+        "day written"
+    } else {
+        "days written"
+    };
     let recent = entries
         .iter()
         .take(3)
@@ -522,7 +527,7 @@ async fn home(cx: &Cx) -> Result<impl View> {
             </div>
             <div class="stat">
                 <span class="stat__value">(stats.days.to_string())</span>
-                <span class="stat__label">"days written"</span>
+                <span class="stat__label">(days_label)</span>
             </div>
         </div>
         <div class="dashboard-grid">

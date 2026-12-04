@@ -413,11 +413,11 @@ pub async fn register_page(cx: &Cx) -> Result<impl View> {
                                     </div>
                                 </div>
                                 <p class="field__hint">"PBKDF2-SHA256 · AES-256-GCM · the passphrase never reaches the server"</p>
-                                <p class="encryption-setup__error" data-encryption-error hidden=""></p>
-                                <input type="hidden" name="vault_salt" data-vault-salt>
-                                <input type="hidden" name="vault_iterations" data-vault-iterations>
-                                <input type="hidden" name="vault_iv" data-vault-iv>
-                                <input type="hidden" name="vault_wrapped" data-vault-wrapped>
+                                <p class="encryption-setup__error" data-encryption-error="" hidden=""></p>
+                                <input type="hidden" name="vault_salt" data-vault-salt="">
+                                <input type="hidden" name="vault_iterations" data-vault-iterations="">
+                                <input type="hidden" name="vault_iv" data-vault-iv="">
+                                <input type="hidden" name="vault_wrapped" data-vault-wrapped="">
                             </div>
                             <button class="btn btn--primary btn--block" type="submit">"Create encrypted account" (ui::icon("arrow-right"))</button>
                         </form>

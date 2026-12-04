@@ -47,8 +47,9 @@ struct SettingsQuery {
     error: Option<String>,
 }
 
-pub fn panel<'a>(cx: &'a Cx, user: &'a User, stats: ui::Stats) -> BoxView<'a> {
+pub fn panel<'a>(cx: &'a Cx, user: &User, stats: ui::Stats) -> BoxView<'a> {
     let name = ui::display_name(&user.email);
+    let email = user.email.clone();
     let count_label = match stats.words {
         Some(words) => format!(
             "{} {} · {words} words",
@@ -207,7 +208,7 @@ pub fn panel<'a>(cx: &'a Cx, user: &'a User, stats: ui::Stats) -> BoxView<'a> {
                 </div>
                 <dl class="account-list">
                     <dt>"Email"</dt>
-                    <dd>(user.email.clone())</dd>
+                    <dd>(email.clone())</dd>
                     <dt>"Signed in as"</dt>
                     <dd>(name)</dd>
                     <dt>"Journal"</dt>

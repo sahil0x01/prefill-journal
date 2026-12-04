@@ -1,9 +1,9 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::LazyLock;
 
-use time::{Date, Month, OffsetDateTime, UtcOffset};
 use time::format_description::FormatItem;
 use time::macros::format_description;
+use time::{Date, Month, OffsetDateTime, UtcOffset};
 use topcoat::context::Cx;
 use topcoat::cookie::Cookies;
 use topcoat::view::{BoxView, Unescaped, ViewExt, view};
@@ -526,7 +526,9 @@ pub fn icon(name: &str) -> Unescaped<String> {
         "alert" => r#"<path d="M12 3 2 21h20L12 3Z"/><path d="M12 9v5M12 17h.01"/>"#,
         "user" => r#"<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/>"#,
         "chevron-right" => r#"<path d="m9 5 7 7-7 7"/>"#,
-        "gear" => r#"<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M19.1 4.9 17 7M7 17l-2.1 2.1"/>"#,
+        "gear" => {
+            r#"<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M19.1 4.9 17 7M7 17l-2.1 2.1"/>"#
+        }
         "plus" => r#"<path d="M4 12h16M12 4v16"/>"#,
         _ => "",
     };
@@ -743,10 +745,10 @@ mod tests {
             },
         ];
 
-        let stats = stats(&entries, 0);
-        assert_eq!(stats.entries, 3);
-        assert_eq!(stats.words, Some(6));
-        assert_eq!(stats.days, 2);
+        let summary = stats(&entries, 0);
+        assert_eq!(summary.entries, 3);
+        assert_eq!(summary.words, Some(6));
+        assert_eq!(summary.days, 2);
 
         let mut locked = entry(86_400);
         locked.encrypted = true;

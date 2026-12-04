@@ -321,10 +321,14 @@ fn session_token_hash(hash: &TokenHash) -> String {
 pub(crate) async fn begin_session(cx: &Cx, user_id: u64) -> Result<()> {
     if let Some(previous) = session::stop(cx).await? {
         let mut db = db(cx);
-        Session::filter(Session::fields().token_hash().eq(session_token_hash(&previous)))
-            .delete()
-            .exec(&mut db)
-            .await?;
+        Session::filter(
+            Session::fields()
+                .token_hash()
+                .eq(session_token_hash(&previous)),
+        )
+        .delete()
+        .exec(&mut db)
+        .await?;
     }
     let session = session::start(cx).await?;
     let mut db = db(cx);

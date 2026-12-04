@@ -157,13 +157,13 @@ fn valid_ciphertext(value: &str, max_bytes: usize) -> bool {
     };
     parts.next().is_none()
         && (12..=64).contains(&iv.len())
-        && iv
-            .chars()
-            .all(|character| character.is_ascii_alphanumeric() || matches!(character, '+' | '/' | '='))
+        && iv.chars().all(|character| {
+            character.is_ascii_alphanumeric() || matches!(character, '+' | '/' | '=')
+        })
         && (20..=max_bytes).contains(&ciphertext.len())
-        && ciphertext
-            .chars()
-            .all(|character| character.is_ascii_alphanumeric() || matches!(character, '+' | '/' | '='))
+        && ciphertext.chars().all(|character| {
+            character.is_ascii_alphanumeric() || matches!(character, '+' | '/' | '=')
+        })
 }
 
 fn validate_encrypted_entry(title: &str, content: &str) -> Option<&'static str> {
@@ -258,14 +258,26 @@ fn entry_editor<'a>(
         .unwrap_or_else(|| "/journal".to_owned());
     let id_string = entry_id.map(|id| id.to_string()).unwrap_or_default();
     let words = (!encrypted).then(|| ui::word_count(&content));
-    let plain_title = if encrypted { String::new() } else { title.clone() };
-    let cipher_title = if encrypted { title.clone() } else { String::new() };
+    let plain_title = if encrypted {
+        String::new()
+    } else {
+        title.clone()
+    };
+    let cipher_title = if encrypted {
+        title.clone()
+    } else {
+        String::new()
+    };
     let plain_content = if encrypted {
         String::new()
     } else {
         content.clone()
     };
-    let cipher_content = if encrypted { content.clone() } else { String::new() };
+    let cipher_content = if encrypted {
+        content.clone()
+    } else {
+        String::new()
+    };
     let editor_html = Unescaped::new_unchecked(plain_content.clone());
 
     view! {
@@ -583,7 +595,10 @@ pub async fn create(cx: &Cx, Form(form): Form<NewEntryForm>) -> Result<SeeOther>
     .exec(&mut db)
     .await?;
 
-    Ok(see_other(format!("/journal/view?id={}&created=1", entry.id)))
+    Ok(see_other(format!(
+        "/journal/view?id={}&created=1",
+        entry.id
+    )))
 }
 
 #[page("/journal/edit", with(Metadata::new().title("Edit entry — Prefill Journal")))]
@@ -909,7 +924,10 @@ pub async fn api_legacy_entries(cx: &Cx) -> Result<Response> {
 }
 
 #[route(POST "/api/journal/legacy")]
-pub async fn api_encrypt_legacy(cx: &Cx, Json(entries): Json<Vec<LegacyEntry>>) -> Result<Response> {
+pub async fn api_encrypt_legacy(
+    cx: &Cx,
+    Json(entries): Json<Vec<LegacyEntry>>,
+) -> Result<Response> {
     let Some(user) = current_user(cx).await? else {
         return Err(unauthorized().into());
     };

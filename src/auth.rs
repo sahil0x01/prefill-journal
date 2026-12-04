@@ -141,9 +141,9 @@ fn safe_token(token: &str) -> bool {
 
 fn base64_field(value: &str, min: usize, max: usize) -> bool {
     (min..=max).contains(&value.len())
-        && value
-            .chars()
-            .all(|character| character.is_ascii_alphanumeric() || matches!(character, '+' | '/' | '='))
+        && value.chars().all(|character| {
+            character.is_ascii_alphanumeric() || matches!(character, '+' | '/' | '=')
+        })
 }
 
 pub(crate) fn valid_vault_setup(
@@ -167,11 +167,7 @@ fn allow(cx: &Cx, action: &str, limit: usize, window_seconds: i64) -> bool {
 }
 
 fn allow_email(cx: &Cx, action: &str, email: &str, limit: usize, window_seconds: i64) -> bool {
-    context::<RateLimiter>(cx).allow(
-        &format!("{action}:email:{email}"),
-        limit,
-        window_seconds,
-    )
+    context::<RateLimiter>(cx).allow(&format!("{action}:email:{email}"), limit, window_seconds)
 }
 
 async fn deliver(cx: &Cx, mail: Mail, label: &str) -> Result<()> {
@@ -450,11 +446,9 @@ pub async fn login(cx: &Cx, Form(form): Form<LoginForm>) -> Result<SeeOther> {
 
     // Always run the password hash, even for an unknown email, so response
     // timing does not reveal whether the account exists.
-    let password_hash = user
-        .as_ref()
-        .map_or(DUMMY_PASSWORD_HASH.as_str(), |user| {
-            user.password_hash.as_str()
-        });
+    let password_hash = user.as_ref().map_or(DUMMY_PASSWORD_HASH.as_str(), |user| {
+        user.password_hash.as_str()
+    });
     let password_ok = verify_password(&form.password, password_hash);
 
     if let Some(user) = user {
@@ -679,9 +673,12 @@ pub async fn resend_verification(cx: &Cx, Form(form): Form<ResendForm>) -> Resul
         let token = new_token();
         let verification_token = Some(hash_token(&token));
         let verification_expires = now() + VERIFICATION_TTL_SECONDS;
-        toasty::update!(user { verification_token, verification_expires })
-            .exec(&mut db)
-            .await?;
+        toasty::update!(user {
+            verification_token,
+            verification_expires
+        })
+        .exec(&mut db)
+        .await?;
 
         if send_verification_email(cx, &email, &token).await.is_err() {
             return Ok(see_other("/verify/resend?error=mail"));
@@ -857,14 +854,10 @@ pub async fn reset(cx: &Cx, Form(form): Form<ResetForm>) -> Result<SeeOther> {
     }
 
     let mut db = db(cx);
-    let user = User::filter(
-        User::fields()
-            .reset_token()
-            .eq(Some(hash_token(&token))),
-    )
-    .first()
-    .exec(&mut db)
-    .await?;
+    let user = User::filter(User::fields().reset_token().eq(Some(hash_token(&token))))
+        .first()
+        .exec(&mut db)
+        .await?;
     if let Some(mut user) = user.filter(|user| user.reset_expires > now()) {
         let password_hash = hash_password(&form.password);
         let reset_token: Option<String> = None;

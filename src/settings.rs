@@ -54,12 +54,20 @@ pub fn panel<'a>(cx: &'a Cx, user: &User, stats: ui::Stats) -> BoxView<'a> {
         Some(words) => format!(
             "{} {} · {words} words",
             stats.entries,
-            if stats.entries == 1 { "entry" } else { "entries" }
+            if stats.entries == 1 {
+                "entry"
+            } else {
+                "entries"
+            }
         ),
         None => format!(
             "{} {} · encrypted",
             stats.entries,
-            if stats.entries == 1 { "entry" } else { "entries" }
+            if stats.entries == 1 {
+                "entry"
+            } else {
+                "entries"
+            }
         ),
     };
     let vault_configured = user.vault_configured();

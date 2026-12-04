@@ -1,0 +1,15 @@
+From: noreply@example.com
+Date: Fri, 04 Dec 2026 03:40:46 +0000
+Message-ID: <36768607bd714691acb862332e2e6799@example.com>
+To: authcheck-1796355644@prefill.local
+Subject: Reset your Prefill Journal password
+MIME-Version: 1.0
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: quoted-printable
+
+Reset your Prefill Journal password by opening this link:
+http://127.0.0.1:3002/reset?token=3D64fcdd60-8954-4441-b43f-c2df44b47ebf
+
+The link expires in one hour. If you did not request a reset, you can ignor=
+e this message.
+

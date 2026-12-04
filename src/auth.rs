@@ -113,7 +113,7 @@ fn valid_email(email: &str) -> bool {
         && !domain.ends_with('.')
 }
 
-fn valid_password(password: &str) -> bool {
+pub(crate) fn valid_password(password: &str) -> bool {
     (PASSWORD_MIN..=PASSWORD_MAX).contains(&password.len())
 }
 

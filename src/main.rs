@@ -847,9 +847,9 @@ async fn home(cx: &Cx) -> Result<impl View> {
                     <p>"Headings, lists, quotes and code in a focused Tiptap editor. Your formatting stays out of the way."</p>
                 </article>
                 <article class="feature-card">
-                    <span class="eyebrow">"02 · Protect"</span>
-                    <h2>"Private by default"</h2>
-                    <p>"Email verification and per-account ownership checks. Only you can open, edit or delete your entries."</p>
+                    <span class="eyebrow">"02 · Encrypt"</span>
+                    <h2>"End-to-end encrypted"</h2>
+                    <p>"Entries are encrypted with AES-256-GCM in your browser using a vault passphrase the server never sees. Ownership checks still gate every route."</p>
                 </article>
                 <article class="feature-card">
                     <span class="eyebrow">"03 · Keep"</span>
@@ -860,12 +860,13 @@ async fn home(cx: &Cx) -> Result<impl View> {
         }.boxed());
     };
 
+    let offset_minutes = ui::tz_offset(cx);
     let mut db = db(cx);
-    let mut entries = Entry::filter(Entry::fields().user_id().eq(user.id))
+    let meta: Vec<(i64, bool)> = Entry::filter(Entry::fields().user_id().eq(user.id))
+        .select((Entry::fields().created_at(), Entry::fields().encrypted()))
         .exec(&mut db)
         .await?;
-    ui::newest_first(&mut entries);
-    let stats = ui::stats(&entries);
+    let stats = ui::stats_from_meta(&meta, offset_minutes);
     let entries_label = if stats.entries == 1 {
         "entry"
     } else {
@@ -876,10 +877,20 @@ async fn home(cx: &Cx) -> Result<impl View> {
     } else {
         "days written"
     };
-    let recent = entries
-        .iter()
-        .take(3)
-        .map(|entry| (entry.id, entry.title.clone(), entry.created_at))
+    let recent = Entry::filter(Entry::fields().user_id().eq(user.id))
+        .order_by(Entry::fields().created_at().desc())
+        .limit(3)
+        .exec(&mut db)
+        .await?
+        .into_iter()
+        .map(|entry| {
+            (
+                entry.id,
+                entry.title.clone(),
+                entry.created_at,
+                entry.encrypted,
+            )
+        })
         .collect::<Vec<_>>();
     let name = ui::display_name(&user.email);
     let prompt = ui::writing_prompt();
@@ -889,7 +900,7 @@ async fn home(cx: &Cx) -> Result<impl View> {
             <div class="page-bar__inner page-bar__inner--wide">
                 <div class="page-bar__title">
                     <span class="tag tag--outline">"Overview"</span>
-                    <h1>(ui::today_line())</h1>
+                    <h1>(ui::today_line(offset_minutes))</h1>
                 </div>
                 <div class="page-bar__actions">
                     <a class="btn btn--primary btn--small" href=(href!(crate::journal::new_entry))>(ui::icon("pen")) "New entry"</a>
@@ -909,7 +920,13 @@ async fn home(cx: &Cx) -> Result<impl View> {
                         <span class="stat__label">(entries_label)</span>
                     </div>
                     <div class="stat">
-                        <span class="stat__value">(stats.words.to_string())</span>
+                        <span class="stat__value" data-stat-words="">
+                            if let Some(words) = stats.words {
+                                (words.to_string())
+                            } else {
+                                "—"
+                            }
+                        </span>
                         <span class="stat__label">"words"</span>
                     </div>
                     <div class="stat">
@@ -932,11 +949,15 @@ async fn home(cx: &Cx) -> Result<impl View> {
                             </div>
                         } else {
                             <ul class="recent-list">
-                                for (id, title, created_at) in recent {
+                                for (id, title, created_at, encrypted) in recent {
                                     <li>
                                         <a class="recent-item" href=(format!("/journal/view?id={id}"))>
-                                            <span class="recent-item__title">(title)</span>
-                                            <time class="mono muted" datetime=(ui::iso_date(created_at))>(ui::entry_date(created_at))</time>
+                                            if encrypted {
+                                                <span class="recent-item__title" data-cipher-title=(title)>"Encrypted entry"</span>
+                                            } else {
+                                                <span class="recent-item__title">(title)</span>
+                                            }
+                                            <time class="mono muted" datetime=(ui::iso_date(created_at))>(ui::entry_date(created_at, offset_minutes))</time>
                                         </a>
                                     </li>
                                 }

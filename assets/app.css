@@ -100,6 +100,7 @@ h4 {
   font-weight: 600;
   line-height: 1.2;
   letter-spacing: -0.02em;
+  text-wrap: balance;
   text-transform: none;
   overflow-wrap: anywhere;
 }
@@ -118,6 +119,7 @@ h3 {
 
 p {
   margin: 0 0 1rem;
+  text-wrap: pretty;
 }
 
 img {
@@ -1415,7 +1417,7 @@ textarea::placeholder {
 
 .auth-card .lede {
   margin-bottom: 1.5rem;
-  font-size: 1.35rem;
+  font-size: 0.98rem;
 }
 
 .auth-aside {

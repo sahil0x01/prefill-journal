@@ -16,6 +16,7 @@ use topcoat::{
 
 use crate::{Entry, User, current_user, db, now, ui};
 
+const MAX_TITLE_CHARS: usize = 200;
 const MAX_TITLE_CIPHER_BYTES: usize = 4_096;
 const MAX_CONTENT_CIPHER_BYTES: usize = 700_000;
 const PAGE_SIZE: usize = 20;
@@ -59,6 +60,12 @@ struct ViewQuery {
 #[topcoat::router::query_params(error = bad_request)]
 struct IdQuery {
     id: Option<u64>,
+    error: Option<String>,
+}
+
+#[topcoat::router::query_params(error = bad_request)]
+struct NewEntryQuery {
+    error: Option<String>,
 }
 
 #[topcoat::router::query_params(error = bad_request)]
@@ -166,6 +173,19 @@ fn validate_encrypted_entry(title: &str, content: &str) -> Option<&'static str> 
         Some("The encrypted entry is missing or malformed. Unlock your journal and try again.")
     } else {
         None
+    }
+}
+
+fn editor_error(value: Option<&str>) -> &'static str {
+    match value {
+        Some("encryption") => {
+            "Encryption is locked. Unlock your journal before saving, or the entry stays on this page."
+        }
+        Some("malformed") => {
+            "That entry could not be verified as ciphertext. Unlock your journal and try again."
+        }
+        Some(_) => "The entry could not be saved. Try again.",
+        None => "",
     }
 }
 
@@ -282,7 +302,7 @@ fn entry_editor<'a>(
                         </div>
                         <div class="field field--title">
                             <label class="sr-only" for="entry-title">"Title"</label>
-                            <input class="input input--title" id="entry-title" type="text" name="title" value=(plain_title) data-cipher-value=(cipher_title) maxlength=(ui::MAX_TITLE_CHARS.to_string()) placeholder="Give this page a title…" required="" autocomplete="off">
+                            <input class="input input--title" id="entry-title" type="text" name="title" value=(plain_title) data-cipher-value=(cipher_title) maxlength=(MAX_TITLE_CHARS.to_string()) placeholder="Give this page a title…" required="" autocomplete="off">
                         </div>
                         <div class="editor-toolbar" role="toolbar" aria-label="Text formatting">
                             <button class="tool" type="button" data-editor-command="setParagraph" title="Paragraph" aria-label="Paragraph">"P"</button>
@@ -535,34 +555,26 @@ pub async fn new_entry(cx: &Cx) -> Result<impl View> {
         return Ok(ui::login_required(cx).boxed());
     }
     let offset_minutes = ui::tz_offset(cx);
-    Ok(entry_editor(cx, None, None, "", "", true, "", offset_minutes).boxed())
+    let error = editor_error(
+        topcoat::router::query_params::<NewEntryQuery>(cx)
+            .ok()
+            .and_then(|query| query.error)
+            .as_deref(),
+    );
+    Ok(entry_editor(cx, None, None, "", "", true, error, offset_minutes).boxed())
 }
 
 #[route(POST "/journal")]
-pub async fn create(cx: &Cx, Form(form): Form<NewEntryForm>) -> Result<Response> {
+pub async fn create(cx: &Cx, Form(form): Form<NewEntryForm>) -> Result<SeeOther> {
     let Some(user) = current_user(cx).await? else {
-        return see_other("/login").into_response(cx);
+        return Ok(see_other("/login"));
     };
-    let offset_minutes = ui::tz_offset(cx);
 
-    let encrypted = form.encrypted.as_deref() == Some("1");
-    let error = if !encrypted {
-        Some("Encryption is locked. Unlock your journal before saving.")
-    } else {
-        validate_encrypted_entry(&form.title, &form.content)
-    };
-    if let Some(error) = error {
-        let view = entry_editor(
-            cx,
-            None,
-            None,
-            &form.title,
-            &form.content,
-            encrypted,
-            error,
-            offset_minutes,
-        );
-        return view.first().await?.into_response(cx);
+    if form.encrypted.as_deref() != Some("1") {
+        return Ok(see_other("/journal/new?error=encryption"));
+    }
+    if validate_encrypted_entry(&form.title, &form.content).is_some() {
+        return Ok(see_other("/journal/new?error=malformed"));
     }
 
     let mut db = db(cx);
@@ -576,7 +588,7 @@ pub async fn create(cx: &Cx, Form(form): Form<NewEntryForm>) -> Result<Response>
     .exec(&mut db)
     .await?;
 
-    see_other(format!("/journal/view?id={}&created=1", entry.id)).into_response(cx)
+    Ok(see_other(format!("/journal/view?id={}&created=1", entry.id)))
 }
 
 #[page("/journal/edit", with(Metadata::new().title("Edit entry — Prefill Journal")))]
@@ -585,7 +597,8 @@ pub async fn edit_entry(cx: &Cx) -> Result<impl View> {
         return Ok(ui::login_required(cx).boxed());
     };
     let offset_minutes = ui::tz_offset(cx);
-    let id = required_id(topcoat::router::query_params::<IdQuery>(cx)?.id)?;
+    let query = topcoat::router::query_params::<IdQuery>(cx)?;
+    let id = required_id(query.id)?;
     let Some(entry) = owned_entry(cx, &user, id).await? else {
         return Ok(missing_entry_view(cx).boxed());
     };
@@ -594,6 +607,7 @@ pub async fn edit_entry(cx: &Cx) -> Result<impl View> {
     } else {
         ui::sanitize_html(&entry.content)
     };
+    let error = editor_error(query.error.as_deref());
 
     Ok(entry_editor(
         cx,
@@ -602,41 +616,33 @@ pub async fn edit_entry(cx: &Cx) -> Result<impl View> {
         &entry.title,
         &content,
         entry.encrypted,
-        "",
+        error,
         offset_minutes,
     )
     .boxed())
 }
 
 #[route(POST "/journal/edit")]
-pub async fn update(cx: &Cx, Form(form): Form<EditEntryForm>) -> Result<Response> {
+pub async fn update(cx: &Cx, Form(form): Form<EditEntryForm>) -> Result<SeeOther> {
     let Some(user) = current_user(cx).await? else {
-        return see_other("/login").into_response(cx);
+        return Ok(see_other("/login"));
     };
-    let offset_minutes = ui::tz_offset(cx);
 
     let Some(entry) = owned_entry(cx, &user, form.id).await? else {
-        return see_other("/journal").into_response(cx);
+        return Ok(see_other("/journal"));
     };
 
-    let encrypted = form.encrypted.as_deref() == Some("1");
-    let error = if !encrypted {
-        Some("Encryption is locked. Unlock your journal before saving.")
-    } else {
-        validate_encrypted_entry(&form.title, &form.content)
-    };
-    if let Some(error) = error {
-        let view = entry_editor(
-            cx,
-            Some(entry.id),
-            Some(entry.created_at),
-            &form.title,
-            &form.content,
-            encrypted,
-            error,
-            offset_minutes,
-        );
-        return view.first().await?.into_response(cx);
+    if form.encrypted.as_deref() != Some("1") {
+        return Ok(see_other(format!(
+            "/journal/edit?id={}&error=encryption",
+            form.id
+        )));
+    }
+    if validate_encrypted_entry(&form.title, &form.content).is_some() {
+        return Ok(see_other(format!(
+            "/journal/edit?id={}&error=malformed",
+            form.id
+        )));
     }
 
     let mut entry = entry;
@@ -649,7 +655,7 @@ pub async fn update(cx: &Cx, Form(form): Form<EditEntryForm>) -> Result<Response
     .exec(&mut db)
     .await?;
 
-    see_other(format!("/journal/view?id={}&updated=1", form.id)).into_response(cx)
+    Ok(see_other(format!("/journal/view?id={}&updated=1", form.id)))
 }
 
 #[page("/journal/view", with(Metadata::new().title("Entry — Prefill Journal")))]

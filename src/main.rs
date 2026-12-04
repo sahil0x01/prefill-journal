@@ -254,39 +254,112 @@ pub fn verify_password(password: &str, hash: &str) -> bool {
         .is_ok()
 }
 
+pub const SESSION_TTL_SECONDS: i64 = 30 * 24 * 60 * 60;
+
+/// Small in-process fixed-window limiter for authentication endpoints.
+///
+/// A single instance is enough for the default single-process deployment. A
+/// future multi-replica deployment should move this to a shared store.
 #[derive(Clone, Default)]
-pub struct SessionStore {
-    sessions: Arc<Mutex<HashMap<TokenHash, u64>>>,
+pub struct RateLimiter {
+    hits: Arc<Mutex<HashMap<String, Vec<i64>>>>,
 }
 
-impl SessionStore {
-    pub fn insert(&self, hash: TokenHash, user_id: u64) {
-        self.sessions
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .insert(hash, user_id);
+impl RateLimiter {
+    /// Records a hit and returns false when the key has reached `limit` hits
+    /// inside `window_seconds`.
+    pub fn allow(&self, key: &str, limit: usize, window_seconds: i64) -> bool {
+        let now = now();
+        let mut hits = self.hits.lock().unwrap_or_else(|e| e.into_inner());
+        let entries = hits.entry(key.to_owned()).or_default();
+        entries.retain(|hit| *hit > now - window_seconds);
+        if entries.len() >= limit {
+            return false;
+        }
+        entries.push(now);
+        true
     }
 
-    pub fn get(&self, hash: &TokenHash) -> Option<u64> {
-        self.sessions
+    pub fn clear(&self, key: &str) {
+        self.hits
             .lock()
             .unwrap_or_else(|e| e.into_inner())
-            .get(hash)
-            .copied()
+            .remove(key);
     }
+}
 
-    pub fn remove(&self, hash: &TokenHash) {
-        self.sessions
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .remove(hash);
+pub fn rate_key(cx: &Cx, action: &str) -> String {
+    let address = topcoat::router::request::remote_addr(cx)
+        .map(|address| address.ip().to_string())
+        .unwrap_or_else(|| "unknown".to_owned());
+    format!("{action}:{address}")
+}
+
+pub fn hex_encode(bytes: &[u8]) -> String {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for byte in bytes {
+        out.push(HEX[(byte >> 4) as usize] as char);
+        out.push(HEX[(byte & 0x0f) as usize] as char);
     }
+    out
+}
 
-    pub fn remove_user(&self, user_id: u64) {
-        self.sessions
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .retain(|_, stored_user_id| *stored_user_id != user_id);
+pub fn hash_token(token: &str) -> String {
+    hex_encode(Sha256::digest(token.as_bytes()).as_slice())
+}
+
+fn session_token_hash(hash: &TokenHash) -> String {
+    hex_encode(&hash[..])
+}
+
+/// Rotates the browser token and records the new session in the database.
+pub(crate) async fn begin_session(cx: &Cx, user_id: u64) -> Result<()> {
+    if let Some(previous) = session::stop(cx).await? {
+        let mut db = db(cx);
+        Session::filter(Session::fields().token_hash().eq(session_token_hash(&previous)))
+            .delete()
+            .exec(&mut db)
+            .await?;
+    }
+    let session = session::start(cx).await?;
+    let mut db = db(cx);
+    toasty::create!(Session {
+        token_hash: session_token_hash(&session.token_hash),
+        user_id,
+        created_at: now(),
+        expires_at: now() + SESSION_TTL_SECONDS,
+    })
+    .exec(&mut db)
+    .await?;
+    Ok(())
+}
+
+pub(crate) async fn end_session(cx: &Cx) -> Result<()> {
+    if let Some(hash) = session::stop(cx).await? {
+        let mut db = db(cx);
+        Session::filter(Session::fields().token_hash().eq(session_token_hash(&hash)))
+            .delete()
+            .exec(&mut db)
+            .await?;
+    }
+    Ok(())
+}
+
+pub(crate) async fn end_user_sessions(cx: &Cx, user_id: u64) -> Result<()> {
+    let mut db = db(cx);
+    Session::filter(Session::fields().user_id().eq(user_id))
+        .delete()
+        .exec(&mut db)
+        .await?;
+    Ok(())
+}
+
+pub fn secure_cookies() -> bool {
+    match std::env::var("PREFILL_INSECURE_COOKIES") {
+        Ok(value) if matches!(value.trim(), "1" | "true" | "TRUE" | "yes") => false,
+        Ok(value) if matches!(value.trim(), "0" | "false" | "FALSE" | "no") => true,
+        _ => app_url().starts_with("https://"),
     }
 }
 
@@ -370,11 +443,22 @@ pub(crate) async fn current_user(cx: &Cx) -> Result<Option<User>> {
     let Some(token_hash) = session::token_hash(cx).await? else {
         return Ok(None);
     };
-    let Some(user_id) = context::<SessionStore>(cx).get(&token_hash) else {
+    let mut db = db(cx);
+    let mut sessions = Session::filter(
+        Session::fields()
+            .token_hash()
+            .eq(session_token_hash(&token_hash)),
+    )
+    .exec(&mut db)
+    .await?;
+    let Some(session) = sessions.pop() else {
         return Ok(None);
     };
-    let mut db = db(cx);
-    match User::get_by_id(&mut db, user_id).await {
+    if session.expires_at <= now() {
+        session.delete().exec(&mut db).await?;
+        return Ok(None);
+    }
+    match User::get_by_id(&mut db, session.user_id).await {
         Ok(user) => Ok(Some(user)),
         Err(error) if error.is_record_not_found() => Ok(None),
         Err(error) => Err(error.into()),

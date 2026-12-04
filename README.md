@@ -22,7 +22,9 @@ PREFILL_INSECURE_COOKIES=1 cargo run
 ```
 
 Open <http://127.0.0.1:3000>. Without `RESEND_API_KEY`, verification and reset
-emails are written to `outbox/`; open the link from the `.eml` file.
+emails are written to `outbox/`; open the link from the `.eml` file. The
+checked-in `prefill.db` is a local demo fixture used by the walkthrough; delete
+it (or point `DATABASE_URL` at a new file) to start with an empty journal.
 
 ## Run with Docker Compose and Postgres
 

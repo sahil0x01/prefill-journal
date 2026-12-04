@@ -1,2 +1,5 @@
 /target
 .env
+/outbox/
+/prefill.db-shm
+/prefill.db-wal

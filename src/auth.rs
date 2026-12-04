@@ -279,11 +279,10 @@ pub async fn register_page(cx: &Cx) -> Result<impl View> {
 pub async fn login(cx: &Cx, Form(form): Form<LoginForm>) -> Result<SeeOther> {
     let email = normalize_email(&form.email);
     let mut db = db(cx);
-    let user = User::all()
+    let user = User::filter(User::fields().email().eq(email.clone()))
+        .first()
         .exec(&mut db)
-        .await?
-        .into_iter()
-        .find(|user| user.email == email);
+        .await?;
 
     if let Some(user) = user {
         if user.verified && verify_password(&form.password, &user.password_hash) {
@@ -314,11 +313,11 @@ pub async fn register(cx: &Cx, Form(form): Form<RegisterForm>) -> Result<SeeOthe
     }
 
     let mut db = db(cx);
-    let exists = User::all()
+    let exists = User::filter(User::fields().email().eq(email.clone()))
+        .first()
         .exec(&mut db)
         .await?
-        .into_iter()
-        .any(|user| user.email == email);
+        .is_some();
     if exists {
         return Ok(see_other("/register?error=exists"));
     }
@@ -361,10 +360,11 @@ pub async fn verify(cx: &Cx) -> Result<impl View> {
     let mut success = false;
     if !token.is_empty() {
         let mut db = db(cx);
-        let users = User::all().exec(&mut db).await?;
-        if let Some(mut user) = users
-            .into_iter()
-            .find(|user| user.verification_token.as_deref() == Some(&token))
+        let user = User::filter(User::fields().verification_token().eq(Some(token.clone())))
+        .first()
+        .exec(&mut db)
+        .await?;
+        if let Some(mut user) = user
         {
             let verified = true;
             let verification_token: Option<String> = None;
@@ -455,10 +455,11 @@ pub async fn resend_verification(cx: &Cx, Form(form): Form<ResendForm>) -> Resul
     }
 
     let mut db = db(cx);
-    let users = User::all().exec(&mut db).await?;
-    if let Some(mut user) = users
-        .into_iter()
-        .find(|user| user.email == email && !user.verified)
+    let user = User::filter(User::fields().email().eq(email.clone()))
+        .first()
+        .exec(&mut db)
+        .await?;
+    if let Some(mut user) = user.filter(|user| !user.verified)
     {
         let token = new_token();
         let verification_token = Some(token.clone());
@@ -511,8 +512,11 @@ pub async fn forgot(cx: &Cx, Form(form): Form<ForgotForm>) -> Result<SeeOther> {
     let email = normalize_email(&form.email);
     if valid_email(&email) {
         let mut db = db(cx);
-        let users = User::all().exec(&mut db).await?;
-        if let Some(mut user) = users.into_iter().find(|user| user.email == email) {
+        let user = User::filter(User::fields().email().eq(email.clone()))
+            .first()
+            .exec(&mut db)
+            .await?;
+        if let Some(mut user) = user {
             let token = new_token();
             let reset_token = Some(token.clone());
             let reset_expires = now() + 3_600;
@@ -607,10 +611,11 @@ pub async fn reset(cx: &Cx, Form(form): Form<ResetForm>) -> Result<SeeOther> {
     }
 
     let mut db = db(cx);
-    let users = User::all().exec(&mut db).await?;
-    if let Some(mut user) = users
-        .into_iter()
-        .find(|user| user.reset_token.as_deref() == Some(&token))
+    let user = User::filter(User::fields().reset_token().eq(Some(token.clone())))
+        .first()
+        .exec(&mut db)
+        .await?;
+    if let Some(mut user) = user
     {
         if user.reset_expires > now() {
             let password_hash = hash_password(&form.password);

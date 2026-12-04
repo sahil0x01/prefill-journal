@@ -196,12 +196,9 @@ pub async fn journal(cx: &Cx) -> Result<impl View> {
     let deleted = query.deleted.is_some();
 
     let mut db = db(cx);
-    let mut entries = Entry::all()
+    let mut entries = Entry::filter(Entry::fields().user_id().eq(user.id))
         .exec(&mut db)
-        .await?
-        .into_iter()
-        .filter(|entry| entry.user_id == user.id)
-        .collect::<Vec<_>>();
+        .await?;
     ui::newest_first(&mut entries);
 
     let needle = query_text.to_lowercase();
@@ -470,12 +467,9 @@ pub async fn export(cx: &Cx) -> Result<Response> {
     };
 
     let mut db = db(cx);
-    let mut entries = Entry::all()
+    let mut entries = Entry::filter(Entry::fields().user_id().eq(user.id))
         .exec(&mut db)
-        .await?
-        .into_iter()
-        .filter(|entry| entry.user_id == user.id)
-        .collect::<Vec<_>>();
+        .await?;
     ui::newest_first(&mut entries);
 
     let document = ExportDocument {

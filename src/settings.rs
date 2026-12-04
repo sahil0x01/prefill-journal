@@ -43,12 +43,9 @@ pub async fn settings(cx: &Cx) -> Result<impl View> {
     };
 
     let mut db = db(cx);
-    let entries = Entry::all()
+    let entries = Entry::filter(Entry::fields().user_id().eq(user.id))
         .exec(&mut db)
-        .await?
-        .into_iter()
-        .filter(|entry| entry.user_id == user.id)
-        .collect::<Vec<_>>();
+        .await?;
     let stats = ui::stats(&entries);
     let name = ui::display_name(&user.email);
     let count_label = format!(

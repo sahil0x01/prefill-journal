@@ -8,8 +8,10 @@ CREATE TABLE "users" (
     "reset_expires" BIGINT NOT NULL
 );
 
+-- #[toasty::breakpoint]
 CREATE UNIQUE INDEX "index_users_by_email" ON "users" ("email");
 
+-- #[toasty::breakpoint]
 CREATE TABLE "entries" (
     "id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
     "user_id" INTEGER NOT NULL,

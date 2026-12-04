@@ -284,17 +284,17 @@ pub async fn login(cx: &Cx, Form(form): Form<LoginForm>) -> Result<SeeOther> {
         .exec(&mut db)
         .await?;
 
-    if let Some(user) = user {
-        if user.verified && verify_password(&form.password, &user.password_hash) {
-            // Rotate the session on login so a pre-set cookie cannot be fixed
-            // to the authenticated account.
-            if let Some(old_hash) = topcoat::session::stop(cx).await? {
-                context::<SessionStore>(cx).remove(&old_hash);
-            }
-            let session = topcoat::session::start(cx).await?;
-            context::<SessionStore>(cx).insert(session.token_hash, user.id);
-            return Ok(see_other("/"));
+    if let Some(user) = user
+        .filter(|user| user.verified && verify_password(&form.password, &user.password_hash))
+    {
+        // Rotate the session on login so a pre-set cookie cannot be fixed
+        // to the authenticated account.
+        if let Some(old_hash) = topcoat::session::stop(cx).await? {
+            context::<SessionStore>(cx).remove(&old_hash);
         }
+        let session = topcoat::session::start(cx).await?;
+        context::<SessionStore>(cx).insert(session.token_hash, user.id);
+        return Ok(see_other("/"));
     }
     Ok(see_other("/login?error=credentials"))
 }
@@ -613,20 +613,18 @@ pub async fn reset(cx: &Cx, Form(form): Form<ResetForm>) -> Result<SeeOther> {
         .first()
         .exec(&mut db)
         .await?;
-    if let Some(mut user) = user {
-        if user.reset_expires > now() {
-            let password_hash = hash_password(&form.password);
-            let reset_token: Option<String> = None;
-            let reset_expires = 0i64;
-            toasty::update!(user {
-                password_hash,
-                reset_token,
-                reset_expires
-            })
-            .exec(&mut db)
-            .await?;
-            return Ok(see_other("/login?reset=1"));
-        }
+    if let Some(mut user) = user.filter(|user| user.reset_expires > now()) {
+        let password_hash = hash_password(&form.password);
+        let reset_token: Option<String> = None;
+        let reset_expires = 0i64;
+        toasty::update!(user {
+            password_hash,
+            reset_token,
+            reset_expires
+        })
+        .exec(&mut db)
+        .await?;
+        return Ok(see_other("/login?reset=1"));
     }
     Ok(see_other("/reset?error=invalid"))
 }

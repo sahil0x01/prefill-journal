@@ -319,12 +319,13 @@
     var hasEncryptedFields =
       (titleInput && titleInput.dataset.cipherValue) ||
       element.dataset.cipherContent;
+
+    // Keep the unlock prompt readable until the vault is actually open.
+    await waitForVault();
     if (hasEncryptedFields) {
       markEditorLoading(titleInput, element);
       await nextFrame();
     }
-
-    await waitForVault();
 
     var decryptionFailed = false;
     if (titleInput && titleInput.dataset.cipherValue) {

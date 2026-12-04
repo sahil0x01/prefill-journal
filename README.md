@@ -8,7 +8,7 @@ An open source, AGPL-3.0 journaling web app built with Rust, Topcoat and Tiptap.
 - Forgot/reset password by email
 - Rich-text journal entries with a bundled Tiptap editor and formatting toolbar
 - Journal dashboard with entry, word and writing-day stats
-- Search across titles and entry text
+- Search across titles and entry text, with month filtering and a month rail
 - Create, view, edit and delete entries with per-account ownership checks
 - JSON export of every entry from the settings page
 - Change-password flow with current-password verification
@@ -64,14 +64,15 @@ docker compose down -v       # stop and delete data
 
 ## Design and assets
 
-The UI uses a pixel-inspired design system in `assets/app.css`: hard-edged
-borders, offset shadows, a restrained paper/ink/green palette and responsive
-layouts. Typography stays crisp and readable: self-hosted Inter for body copy,
-Space Grotesk for display headings and JetBrains Mono for small labels and
-metadata. All three are distributed under the SIL Open Font License (see
-`assets/fonts/OFL-*.txt`). The bundled files cover the Latin and Latin Extended
-subsets; other scripts fall back to system fonts. Icons are local SVG files;
-the app does not call a CDN at runtime.
+The UI uses a dark pixel-inspired design system in `assets/app.css`: zero
+border radius, hard 1px rules, a rail-and-workspace layout, checkerboard pixel
+marks and a yellow-on-charcoal palette (`#FAE36A` on `#0E0E11`). Typography
+stays crisp and readable: self-hosted Alatsi for display headings, Instrument
+Sans for body copy and Spline Sans Mono for labels and metadata. All three are
+distributed under the SIL Open Font License (see `assets/fonts/OFL-*.txt`). The
+bundled files cover the Latin and Latin Extended subsets; other scripts fall
+back to system fonts. Icons are inline SVG in `src/ui.rs`; the app does not call
+a CDN at runtime.
 
 ## Checks
 

@@ -1,3 +1,6 @@
+use std::sync::LazyLock;
+use std::time::Duration;
+
 use serde::Deserialize;
 use topcoat::metadata::Metadata;
 use topcoat::{
@@ -13,13 +16,20 @@ use topcoat::{
 };
 
 use crate::{
-    SessionStore, User, app_url, current_user, db, hash_password, mail_from, new_token, now, ui,
-    verify_password,
+    RateLimiter, User, app_url, begin_session, current_user, db, end_session, end_user_sessions,
+    hash_password, hash_token, mail_from, new_token, now, rate_key, ui, verify_password,
 };
 
 const PASSWORD_MIN: usize = 8;
 const PASSWORD_MAX: usize = 128;
 const EMAIL_MAX: usize = 254;
+const VERIFICATION_TTL_SECONDS: i64 = 24 * 60 * 60;
+const RESET_TTL_SECONDS: i64 = 60 * 60;
+const VAULT_ITERATIONS_MIN: i64 = 100_000;
+const VAULT_ITERATIONS_MAX: i64 = 2_000_000;
+
+static DUMMY_PASSWORD_HASH: LazyLock<String> =
+    LazyLock::new(|| hash_password("prefill-journal-dummy-password"));
 
 #[derive(Deserialize)]
 struct LoginForm {
@@ -32,6 +42,10 @@ struct RegisterForm {
     email: String,
     password: String,
     confirm_password: String,
+    vault_salt: Option<String>,
+    vault_iterations: Option<i64>,
+    vault_iv: Option<String>,
+    vault_wrapped: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -125,6 +139,60 @@ fn safe_token(token: &str) -> bool {
             .all(|character| character.is_ascii_alphanumeric() || character == '-')
 }
 
+fn base64_field(value: &str, min: usize, max: usize) -> bool {
+    (min..=max).contains(&value.len())
+        && value
+            .chars()
+            .all(|character| character.is_ascii_alphanumeric() || matches!(character, '+' | '/' | '='))
+}
+
+fn valid_vault_setup(
+    salt: Option<&str>,
+    iterations: Option<i64>,
+    iv: Option<&str>,
+    wrapped: Option<&str>,
+) -> bool {
+    let (Some(salt), Some(iterations), Some(iv), Some(wrapped)) = (salt, iterations, iv, wrapped)
+    else {
+        return false;
+    };
+    base64_field(salt, 20, 64)
+        && (VAULT_ITERATIONS_MIN..=VAULT_ITERATIONS_MAX).contains(&iterations)
+        && base64_field(iv, 12, 32)
+        && base64_field(wrapped, 40, 128)
+}
+
+fn allow(cx: &Cx, action: &str, limit: usize, window_seconds: i64) -> bool {
+    context::<RateLimiter>(cx).allow(&rate_key(cx, action), limit, window_seconds)
+}
+
+fn allow_email(cx: &Cx, action: &str, email: &str, limit: usize, window_seconds: i64) -> bool {
+    context::<RateLimiter>(cx).allow(
+        &format!("{action}:email:{email}"),
+        limit,
+        window_seconds,
+    )
+}
+
+async fn deliver(cx: &Cx, mail: Mail, label: &str) -> Result<()> {
+    let mut last_error = None;
+    for attempt in 1..=3 {
+        match send(cx, mail.clone()).await {
+            Ok(()) => return Ok(()),
+            Err(error) => {
+                // Never log the recipient address or message body: they contain
+                // personal data and single-use tokens.
+                eprintln!("mail delivery failed ({label}, attempt {attempt}/3): {error}");
+                last_error = Some(error);
+                if attempt < 3 {
+                    tokio::time::sleep(Duration::from_millis(250 * attempt as u64)).await;
+                }
+            }
+        }
+    }
+    Err(last_error.expect("at least one delivery attempt"))
+}
+
 fn auth_tabs<'a>(cx: &'a Cx, active: &str) -> BoxView<'a> {
     let login_class = if active == "login" {
         "auth-tab auth-tab--active"
@@ -158,7 +226,7 @@ fn auth_tabs<'a>(cx: &'a Cx, active: &str) -> BoxView<'a> {
 async fn send_verification_email(cx: &Cx, email: &str, token: &str) -> Result<()> {
     let link = format!("{}/verify?token={}", app_url(), token);
     let body = format!(
-        "Welcome to Prefill Journal.\n\nVerify your email by opening this link:\n{link}\n\nIf you did not create this account, you can ignore this message.\n"
+        "Welcome to Prefill Journal.\n\nVerify your email by opening this link:\n{link}\n\nThe link expires in 24 hours. If you did not create this account, you can ignore this message.\n"
     );
     let mail = Mail::builder()
         .from(mail_from().parse::<Mailbox>()?)
@@ -166,7 +234,7 @@ async fn send_verification_email(cx: &Cx, email: &str, token: &str) -> Result<()
         .subject("Verify your Prefill Journal account")
         .text(body)
         .build()?;
-    send(cx, mail).await?;
+    deliver(cx, mail, "verification").await?;
     Ok(())
 }
 
@@ -181,7 +249,7 @@ async fn send_reset_email(cx: &Cx, email: &str, token: &str) -> Result<()> {
         .subject("Reset your Prefill Journal password")
         .text(body)
         .build()?;
-    send(cx, mail).await?;
+    deliver(cx, mail, "password-reset").await?;
     Ok(())
 }
 
@@ -194,13 +262,15 @@ pub async fn login_page(cx: &Cx) -> Result<impl View> {
         Some("mail") => {
             "Your account exists, but the verification email could not be sent. Try resending it from the link below."
         }
+        Some("verify") => "That account still needs email verification. Resend the link below.",
+        Some("rate") => "Too many attempts. Wait a few minutes and try again.",
         Some(_) => "That email and password do not match a verified account.",
         None => "",
     };
     let notice = if registered {
-        "Account created. Check your inbox to verify your email, then log in."
+        "If that email can be registered, check your inbox to verify the account, then log in."
     } else if password_reset {
-        "Password updated. Log in with your new password."
+        "Password updated. Log in with your new password. Your encrypted journal still uses your vault passphrase."
     } else {
         ""
     };
@@ -265,6 +335,10 @@ pub async fn register_page(cx: &Cx) -> Result<impl View> {
         Some("invalid_email") => "Enter a valid email address.",
         Some("short_password") => "Choose a password with at least 8 characters.",
         Some("match") => "The two passwords do not match.",
+        Some("encryption") => {
+            "Encryption setup is required. Enable JavaScript, choose a vault passphrase, and try again."
+        }
+        Some("rate") => "Too many sign-up attempts. Wait a few minutes and try again.",
         Some(_) => "Check the form and try again.",
         None => "",
     };

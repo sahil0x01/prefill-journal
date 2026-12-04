@@ -1220,6 +1220,10 @@ textarea::placeholder {
   outline: none;
 }
 
+.editor-content .ProseMirror {
+  white-space: pre-wrap;
+}
+
 .editor-shell:focus-within {
   outline: 3px solid var(--accent);
   outline-offset: 2px;

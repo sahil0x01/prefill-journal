@@ -364,7 +364,6 @@ pub async fn view_entry(cx: &Cx) -> Result<impl View> {
         words,
         if words == 1 { "word" } else { "words" }
     );
-    let view_href = format!("/journal/view?id={}", entry.id);
     let delete_href = format!("/journal/delete?id={}", entry.id);
     let editor_content = Unescaped::new_unchecked(content.clone());
 
@@ -388,7 +387,7 @@ pub async fn view_entry(cx: &Cx) -> Result<impl View> {
             }
             <div class="entry-actions">
                 <a class="btn btn--primary" href=(format!("/journal/edit?id={}", entry.id))>"Edit entry"</a>
-                <a class="btn" href=(view_href)>"Back to journal"</a>
+                <a class="btn" href=(href!(crate::journal::journal))>"Back to journal"</a>
                 <a class="btn btn--danger" href=(delete_href)>"Delete"</a>
             </div>
         </article>

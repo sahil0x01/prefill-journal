@@ -150,6 +150,14 @@
     }
 
     if (toolbar) {
+      // Keep focus in the editor when a toolbar button is pressed so typing
+      // continues immediately after applying a format.
+      toolbar.addEventListener("mousedown", function (event) {
+        if (event.target.closest("[data-editor-command]")) {
+          event.preventDefault();
+        }
+      });
+
       toolbar.addEventListener("click", function (event) {
         var button = event.target.closest("[data-editor-command]");
         if (!button) {

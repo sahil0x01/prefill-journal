@@ -281,7 +281,7 @@ pub(crate) async fn current_user(cx: &Cx) -> Result<Option<User>> {
     Ok(User::get_by_id(&mut db, user_id).await.ok())
 }
 
-const CONTENT_SECURITY_POLICY: &str = "default-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; img-src 'self' data:; font-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline'; script-src 'self'; connect-src 'self'";
+const CONTENT_SECURITY_POLICY: &str = "default-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; img-src 'self' data:; font-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'";
 
 const SECURITY_HEADERS: [(&str, &str); 7] = [
     ("content-security-policy", CONTENT_SECURITY_POLICY),
@@ -489,6 +489,11 @@ async fn home(cx: &Cx) -> Result<impl View> {
         .collect::<Vec<_>>();
     ui::newest_first(&mut entries);
     let stats = ui::stats(&entries);
+    let entries_label = if stats.entries == 1 {
+        "entry"
+    } else {
+        "entries"
+    };
     let recent = entries
         .iter()
         .take(3)
@@ -509,7 +514,7 @@ async fn home(cx: &Cx) -> Result<impl View> {
         <div class="stat-grid" aria-label="Journal stats">
             <div class="stat">
                 <span class="stat__value">(stats.entries.to_string())</span>
-                <span class="stat__label">"entries"</span>
+                <span class="stat__label">(entries_label)</span>
             </div>
             <div class="stat">
                 <span class="stat__value">(stats.words.to_string())</span>

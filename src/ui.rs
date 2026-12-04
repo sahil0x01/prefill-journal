@@ -363,10 +363,6 @@ pub fn writing_prompt() -> &'static str {
     PROMPTS[index]
 }
 
-pub fn newest_first(entries: &mut [Entry]) {
-    entries.sort_by_key(|entry| std::cmp::Reverse(entry.created_at));
-}
-
 #[derive(Debug, Clone)]
 pub struct MonthBucket {
     pub key: String,
@@ -391,6 +387,7 @@ pub fn valid_month(key: &str) -> bool {
     (1..=12).contains(&month)
 }
 
+#[cfg(test)]
 pub fn month_key(created_at: i64, offset_minutes: i32) -> String {
     local_datetime(created_at, offset_minutes)
         .and_then(|date| date.format(MONTH_KEY_FORMAT).ok())
@@ -412,6 +409,7 @@ pub fn month_title(key: &str) -> String {
 }
 
 /// Newest first, with one bucket per calendar month that has entries.
+#[cfg(test)]
 pub fn month_buckets(entries: &[Entry], offset_minutes: i32) -> Vec<MonthBucket> {
     month_buckets_from_dates(entries.iter().map(|entry| entry.created_at), offset_minutes)
 }
@@ -461,10 +459,6 @@ pub fn month_groups_from_buckets(buckets: Vec<MonthBucket>) -> Vec<(i32, Vec<Mon
     groups
 }
 
-pub fn month_groups(entries: &[Entry], offset_minutes: i32) -> Vec<(i32, Vec<MonthBucket>)> {
-    month_groups_from_buckets(month_buckets(entries, offset_minutes))
-}
-
 #[derive(Debug, Clone, Copy)]
 pub struct Stats {
     pub entries: usize,
@@ -474,6 +468,7 @@ pub struct Stats {
     pub days: usize,
 }
 
+#[cfg(test)]
 pub fn stats(entries: &[Entry], offset_minutes: i32) -> Stats {
     let mut days = BTreeSet::new();
     let mut words = Some(0usize);

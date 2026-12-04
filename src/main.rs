@@ -295,7 +295,7 @@ pub(crate) async fn current_user(cx: &Cx) -> Result<Option<User>> {
 const CONTENT_SECURITY_POLICY: &str = "default-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; img-src 'self' data:; font-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'";
 
 // Bump the version when app.css changes so browsers do not reuse a cached stylesheet.
-const APP_CSS_HREF: &str = "/assets/app.css?v=2";
+const APP_CSS_HREF: &str = "/assets/app.css?v=3";
 
 const SECURITY_HEADERS: [(&str, &str); 7] = [
     ("content-security-policy", CONTENT_SECURITY_POLICY),
@@ -370,71 +370,168 @@ fn same_origin(cx: &Cx) -> bool {
     false
 }
 
+/// The month currently selected in the journal URL, if it is a valid key.
+fn requested_month(cx: &Cx) -> Option<String> {
+    topcoat::router::request::uri(cx)
+        .query()?
+        .split('&')
+        .find_map(|pair| {
+            let (name, value) = pair.split_once('=')?;
+            (name == "month" && ui::valid_month(value)).then(|| value.to_owned())
+        })
+}
+
 #[layout("/", with(Metadata::new()
     .title("Prefill Journal")
     .description("A quiet, open-source journal with rich text, search and email auth.")
-    .theme_color("#3d6b4f")))]
+    .theme_color("#0E0E11")))]
 async fn root(cx: &Cx, slot: Slot<'_>) -> Result<impl View> {
     let user = current_user(cx).await?;
-    let signed_in = user.is_some();
-    let email = user.map(|user| user.email).unwrap_or_default();
     let path = topcoat::router::request::uri(cx).path().to_owned();
-    let journal_active = path.starts_with("/journal") && path != "/journal/new";
+    let guest_path = matches!(
+        path.as_str(),
+        "/login" | "/register" | "/forgot" | "/reset" | "/verify" | "/verify/resend"
+    );
+    let signed_in = user.is_some();
+    let app_shell = signed_in && !guest_path;
+    let journal_active = path == "/journal"
+        || path.starts_with("/journal/view")
+        || path.starts_with("/journal/delete");
+    let today_active = path == "/journal/new" || path == "/journal/edit";
     let settings_active = path.starts_with("/settings");
+    let active_month = requested_month(cx);
+
+    let (email, name, initial, entry_count, month_groups) = if app_shell {
+        let user = user.as_ref().expect("app shell implies a signed-in user");
+        let mut db = db(cx);
+        let mut entries = Entry::filter(Entry::fields().user_id().eq(user.id))
+            .exec(&mut db)
+            .await?;
+        ui::newest_first(&mut entries);
+        let name = ui::display_name(&user.email);
+        let initial = name
+            .chars()
+            .next()
+            .map(|character| character.to_uppercase().to_string())
+            .unwrap_or_else(|| "?".to_owned());
+        (
+            user.email.clone(),
+            name,
+            initial,
+            entries.len(),
+            ui::month_groups(&entries),
+        )
+    } else {
+        (String::new(), String::new(), String::new(), 0, Vec::new())
+    };
+    let entry_count_label = format!(
+        "{entry_count} {}",
+        if entry_count == 1 { "entry" } else { "entries" }
+    );
 
     Ok(view! {
         <!DOCTYPE html>
         <html lang="en">
             <head>
                 topcoat::metadata::tags()
-                <meta name="color-scheme" content="light">
+                <meta name="color-scheme" content="dark">
                 <link rel="stylesheet" href=(APP_CSS_HREF)>
                 <link rel="icon" href="/assets/logo.svg" type="image/svg+xml">
             </head>
             <body>
                 <a class="skip-link" href="#main">"Skip to content"</a>
-                <header class="site-header">
-                    <div class="wrap site-header__inner">
-                        <a class="brand" href=(href!(home)) aria-label="Prefill Journal home">
-                            <img class="brand__mark" src="/assets/logo.svg" width="38" height="38" alt="">
-                            <span class="brand__copy">
-                                <span class="brand__name">"PREFILL"</span>
-                                <span class="brand__sub">"JOURNAL"</span>
-                            </span>
-                        </a>
-                        <nav class="site-nav" aria-label="Main navigation">
-                            if signed_in {
-                                <a class="nav-link" href=(href!(crate::journal::journal)) aria-current=(journal_active.then_some("page"))>"Journal"</a>
-                                <a class="nav-link" href=(href!(crate::journal::new_entry))>"Write"</a>
-                                <a class="nav-link" href=(href!(crate::settings::settings)) aria-current=(settings_active.then_some("page"))>"Settings"</a>
-                                <span class="user-chip" title=(email.clone())>(email.clone())</span>
-                                <form method="post" action=(href!(crate::auth::logout)) class="inline-form">
-                                    <button class="nav-button" type="submit">"Log out"</button>
-                                </form>
-                            } else {
-                                <a class="nav-link" href=(href!(crate::auth::login_page))>"Log in"</a>
-                                <a class="btn btn--small btn--primary" href=(href!(crate::auth::register_page))>"Create account"</a>
-                            }
-                        </nav>
+                if app_shell {
+                    <div class="app-shell">
+                        <aside class="rail">
+                            <div class="rail__top">
+                                <div class="rail__brand">
+                                    <a class="brand" href=(href!(home)) aria-label="Prefill Journal home">
+                                        <img class="brand__mark" src="/assets/logo.svg" width="20" height="20" alt="">
+                                        <span class="brand__copy">
+                                            <span class="brand__name">"journal"</span>
+                                            <span class="brand__sub">"by prefill"</span>
+                                        </span>
+                                    </a>
+                                    <form method="post" action=(href!(crate::auth::logout)) class="rail__logout">
+                                        <button class="icon-button" type="submit" title="Sign out" aria-label="Sign out">(ui::icon("logout"))</button>
+                                    </form>
+                                </div>
+                                <div class="rail__action">
+                                    <a class="btn btn--primary btn--block" href=(href!(crate::journal::new_entry))>(ui::icon("pen")) "Today's entry"</a>
+                                </div>
+                                <nav class="rail__nav" aria-label="Primary">
+                                    <a class=(if journal_active { "rail-link rail-link--active" } else { "rail-link" }) href=(href!(crate::journal::journal)) aria-current=(journal_active.then_some("page"))>
+                                        <span class="rail-link__label">(ui::icon("timeline")) "Timeline"</span>
+                                        <span class="rail-link__count">(entry_count.to_string())</span>
+                                    </a>
+                                    <a class=(if today_active { "rail-link rail-link--active" } else { "rail-link" }) href=(href!(crate::journal::new_entry)) aria-current=(today_active.then_some("page"))>
+                                        <span class="rail-link__label">(ui::icon("today")) "Today"</span>
+                                        <span class="rail-dot" aria-hidden="true"></span>
+                                    </a>
+                                    <a class=(if settings_active { "rail-link rail-link--active" } else { "rail-link" }) href=(href!(crate::settings::settings)) aria-current=(settings_active.then_some("page"))>
+                                        <span class="rail-link__label">(ui::icon("key")) "Settings"</span>
+                                    </a>
+                                </nav>
+                                <div class="rail__months">
+                                    <div class="rail__months-head"><span>"Jump to month"</span><span>(entry_count_label.clone())</span></div>
+                                    if month_groups.is_empty() {
+                                        <p class="rail-empty">"No entries yet."</p>
+                                    } else {
+                                        for (year, months) in &month_groups {
+                                            <div class="rail__year">(year.to_string())</div>
+                                            for month in months {
+                                                <a class=(if active_month.as_deref() == Some(month.key.as_str()) { "rail-month rail-month--active" } else { "rail-month" }) href=(format!("/journal?month={}", month.key))>
+                                                    <span>(month.label.clone())</span>
+                                                    <span class="rail-month__count">(month.count.to_string())</span>
+                                                </a>
+                                            }
+                                        }
+                                    }
+                                </div>
+                            </div>
+                            <div class="rail__bottom">
+                                <div class="status-pill"><span class="dot"></span>"Session active"</div>
+                                <div class="rail-user">
+                                    <span class="avatar" aria-hidden="true">(initial)</span>
+                                    <span class="rail-user__copy">
+                                        <span class="rail-user__name">(name)</span>
+                                        <span class="rail-user__email" title=(email.clone())>(email)</span>
+                                    </span>
+                                </div>
+                                <span class="rail__license">"Open source · AGPL-3.0"</span>
+                            </div>
+                        </aside>
+                        <div class="workspace">
+                            <main id="main" class="workspace__main">(slot)</main>
+                        </div>
                     </div>
-                </header>
-                <main id="main" class="site-main">
-                    <div class="wrap">
-                        (slot)
+                } else {
+                    <div class="guest-shell">
+                        <header class="guest-header">
+                            <a class="brand" href=(href!(home)) aria-label="Prefill Journal home">
+                                <img class="brand__mark" src="/assets/logo.svg" width="24" height="24" alt="">
+                                <span class="brand__copy">
+                                    <span class="brand__name">"journal"</span>
+                                    <span class="brand__sub">"by prefill"</span>
+                                </span>
+                            </a>
+                            <nav class="guest-nav" aria-label="Main navigation">
+                                <span class="status-pill status-pill--wide"><span class="dot"></span>"Open source · AGPL-3.0"</span>
+                                if signed_in {
+                                    <a class="btn btn--small" href=(href!(crate::journal::journal))>"Open journal"</a>
+                                } else {
+                                    <a class="btn btn--ghost btn--small" href=(href!(crate::auth::login_page))>"Log in"</a>
+                                    <a class="btn btn--primary btn--small" href=(href!(crate::auth::register_page))>"Start writing"</a>
+                                }
+                            </nav>
+                        </header>
+                        <main id="main" class="guest-main">(slot)</main>
+                        <footer class="guest-footer">
+                            <span>"Prefill Journal · AGPL-3.0"</span>
+                            <span>"Rust · Topcoat · Tiptap"</span>
+                        </footer>
                     </div>
-                </main>
-                <footer class="site-footer">
-                    <div class="wrap site-footer__inner">
-                        <p>
-                            <span class="footer-squares" aria-hidden="true"><span></span><span></span><span></span></span>
-                            "Prefill Journal · AGPL-3.0"
-                        </p>
-                        <p>
-                            "Built with Rust, Topcoat and Tiptap. "
-                            <a href="https://github.com/sahil0x01/prefill-journal" rel="noreferrer">"Source"</a>
-                        </p>
-                    </div>
-                </footer>
+                }
             </body>
         </html>
     })

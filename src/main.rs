@@ -399,7 +399,9 @@ fn demo_override_enabled() -> bool {
 }
 
 fn is_demo_database(database_url: &str) -> bool {
-    let path = database_url.strip_prefix("sqlite:").unwrap_or(database_url);
+    let Some(path) = database_url.strip_prefix("sqlite:") else {
+        return false;
+    };
     let path = path.split('?').next().unwrap_or(path);
     path.rsplit('/').next().unwrap_or(path) == "prefill.db"
 }
@@ -414,6 +416,7 @@ fn authority_host(authority: &str) -> &str {
 fn is_loopback_host(host: Option<&str>) -> bool {
     match host.map(str::trim) {
         None | Some("") => true,
+        Some(host) if matches!(host, "0.0.0.0" | "::" | "[::]") => false,
         Some(host) => matches!(
             authority_host(host).to_ascii_lowercase().as_str(),
             "localhost" | "127.0.0.1" | "::1"

@@ -50,6 +50,7 @@
 
     await waitForVault();
 
+    var decryptionFailed = false;
     var titleInput = document.querySelector("#entry-title");
     if (titleInput && titleInput.dataset.cipherValue) {
       try {
@@ -58,6 +59,7 @@
           titleInput.dataset.cipherValue,
         );
       } catch (error) {
+        decryptionFailed = true;
         showError("This title could not be decrypted.");
       }
     }
@@ -72,6 +74,7 @@
           ),
         );
       } catch (error) {
+        decryptionFailed = true;
         showError("This entry could not be decrypted.");
       }
     } else if (element.dataset.content) {
@@ -142,6 +145,13 @@
       }
       event.preventDefault();
       clearError();
+
+      if (decryptionFailed) {
+        showError(
+          "This entry could not be decrypted. Reload the page and unlock with the right vault passphrase before saving.",
+        );
+        return;
+      }
 
       if (!(await window.PrefillCrypto.hasKey())) {
         window.PrefillCrypto.requestUnlock();

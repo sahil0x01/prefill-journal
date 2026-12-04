@@ -481,12 +481,9 @@ async fn home(cx: &Cx) -> Result<impl View> {
     };
 
     let mut db = db(cx);
-    let mut entries = Entry::all()
+    let mut entries = Entry::filter(Entry::fields().user_id().eq(user.id))
         .exec(&mut db)
-        .await?
-        .into_iter()
-        .filter(|entry| entry.user_id == user.id)
-        .collect::<Vec<_>>();
+        .await?;
     ui::newest_first(&mut entries);
     let stats = ui::stats(&entries);
     let entries_label = if stats.entries == 1 {

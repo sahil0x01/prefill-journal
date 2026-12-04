@@ -418,7 +418,7 @@ fn authority_host(authority: &str) -> &str {
 fn is_loopback_host(host: Option<&str>) -> bool {
     match host.map(str::trim) {
         None | Some("") => true,
-        Some(host) if matches!(host, "0.0.0.0" | "::" | "[::]") => false,
+        Some("0.0.0.0" | "::" | "[::]") => false,
         Some(host) => matches!(
             authority_host(host).to_ascii_lowercase().as_str(),
             "localhost" | "127.0.0.1" | "::1"

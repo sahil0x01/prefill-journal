@@ -652,8 +652,9 @@ pub fn entry_card<'a>(cx: &'a Cx, entry: &Entry, offset_minutes: i32) -> BoxView
 #[cfg(test)]
 mod tests {
     use super::{
-        entry_date, full_date, iso_date, month_buckets, month_key, month_title, plain_text,
-        sanitize_html, snippet, stats, valid_month, word_count,
+        entry_date, full_date, iso_date, local_day_index, local_day_start, month_bounds,
+        month_buckets, month_key, month_title, plain_text, sanitize_html, snippet, stats,
+        valid_month, word_count,
     };
     use crate::Entry;
 

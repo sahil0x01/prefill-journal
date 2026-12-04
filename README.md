@@ -4,9 +4,15 @@ An open source, AGPL-3.0 journaling web app built with Rust, Topcoat and Tiptap.
 
 ## Current features
 
-- Email/password registration, email verification, login/logout
+- Email/password registration, email verification, login/logout and resend verification
 - Forgot/reset password by email
-- Rich-text journal entries (create, list, view, edit) with Tiptap
+- Rich-text journal entries with a bundled Tiptap editor and formatting toolbar
+- Journal dashboard with entry, word and writing-day stats
+- Search across titles and entry text
+- Create, view, edit and delete entries with per-account ownership checks
+- JSON export of every entry from the settings page
+- Change-password flow with current-password verification
+- A pixel-inspired, responsive UI with self-hosted fonts and a strict script CSP
 - SQLite for local development; Postgres in the Docker Compose stack
 
 ## Run locally (SQLite)
@@ -44,6 +50,7 @@ docker compose down -v       # stop and delete data
 | --- | --- | --- |
 | `DATABASE_URL` | `sqlite:prefill.db` | Toasty connection string; Compose uses `postgres://…@db:5432/prefill` |
 | `APP_URL` | `http://127.0.0.1:3000` | Base URL used in verification and reset emails |
+| `MAIL_FROM` | `noreply@example.com` | Sender address/name for verification and reset emails |
 | `PREFILL_INSECURE_COOKIES` | unset | Set to `1` to allow the session cookie over plain HTTP |
 | `MAIL_OUTBOX` | `outbox` | Directory for emails when Resend is not configured |
 | `RESEND_API_KEY` | unset | Send email through Resend's SMTP endpoint |
@@ -52,6 +59,14 @@ docker compose down -v       # stop and delete data
 | `SMTP_USERNAME` | `resend` | SMTP username |
 | `HOST` | `127.0.0.1` | Address Topcoat binds to |
 | `PORT` | `3000` | Port Topcoat binds to |
+
+## Design and assets
+
+The UI uses a pixel-inspired design system in `assets/app.css`: hard-edged
+borders, offset shadows, a restrained paper/ink/green palette, responsive
+layouts and self-hosted VT323 and Press Start 2P fonts. Fonts are distributed
+under the SIL Open Font License (see `assets/fonts/OFL-*.txt`). Icons are local
+SVG files; the app does not call a CDN at runtime.
 
 ## Checks
 

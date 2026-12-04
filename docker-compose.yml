@@ -23,6 +23,7 @@ services:
     environment:
       DATABASE_URL: postgres://prefill:${POSTGRES_PASSWORD}@db:5432/prefill
       APP_URL: ${APP_URL:-http://localhost:3001}
+      MAIL_FROM: ${MAIL_FROM:-noreply@example.com}
       PREFILL_INSECURE_COOKIES: "1"
       RESEND_API_KEY: ${RESEND_API_KEY:-}
       SMTP_HOST: ${SMTP_HOST:-smtp.resend.com}

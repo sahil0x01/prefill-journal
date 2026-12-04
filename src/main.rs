@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use http::header::{self, HeaderName, HeaderValue};
+use sha2::{Digest, Sha256};
 use toasty::Db;
 use topcoat::metadata::Metadata;
 use topcoat::router::response::response_headers;
@@ -43,14 +44,8 @@ async fn main() {
         .await
         .unwrap();
 
-    if let Err(err) = db.push_schema().await {
-        // Allow restarting against a database whose schema is already present.
-        // Toasty's push_schema is not idempotent, so a second boot would
-        // otherwise fail with "table already exists".
-        if !err.to_string().contains("already exists") {
-            panic!("push_schema failed: {err}");
-        }
-    }
+    apply_migrations(&mut db, &database_url).await;
+    sweep_expired_sessions(&db).await;
 
     let mailer = build_mailer();
 
@@ -59,15 +54,75 @@ async fn main() {
             .discover()
             .layer(CookieLayer::new())
             .with(db)
-            .with(SessionStore::default())
+            .with(RateLimiter::default())
             .with(topcoat::session::SessionTokenStore::new(
-                AppCookieTokenStore::new(std::env::var("PREFILL_INSECURE_COOKIES").is_err()),
+                AppCookieTokenStore::new(secure_cookies()),
             ))
             .with(mailer)
             .build(),
     )
     .await
     .unwrap();
+}
+
+async fn apply_migrations(db: &mut Db, database_url: &str) {
+    let migrations = if database_url.starts_with("postgres") {
+        toasty::embed_migrations!("migrations/postgres")
+    } else {
+        toasty::embed_migrations!("migrations/sqlite")
+    };
+
+    let Err(error) = migrations.apply(db).await else {
+        return;
+    };
+    let message = error.to_string();
+    // Databases created by the old push_schema path already have the initial
+    // tables but no migration history. Record the baseline once and apply the
+    // additive migrations that follow.
+    let baseline_exists = message.contains("already exists")
+        && (message.contains("users") || message.contains("relation"));
+    if !baseline_exists {
+        panic!("migration failed: {error}");
+    }
+
+    bootstrap_migration_history(db, database_url).await;
+    if let Err(error) = migrations.apply(db).await {
+        panic!("migration failed after baselining: {error}");
+    }
+}
+
+async fn bootstrap_migration_history(db: &mut Db, database_url: &str) {
+    let postgres = database_url.starts_with("postgres");
+    let create = if postgres {
+        "CREATE TABLE IF NOT EXISTS __toasty_migrations (id BIGINT PRIMARY KEY, name TEXT NOT NULL, applied_at TIMESTAMP NOT NULL)"
+    } else {
+        "CREATE TABLE IF NOT EXISTS __toasty_migrations (id INTEGER PRIMARY KEY, name TEXT NOT NULL, applied_at TEXT NOT NULL)"
+    };
+    toasty::sql::statement(create)
+        .exec(db)
+        .await
+        .expect("create migration history table");
+
+    let insert = if postgres {
+        "INSERT INTO __toasty_migrations (id, name, applied_at) VALUES (1, '0000_initial.sql', NOW()) ON CONFLICT (id) DO NOTHING"
+    } else {
+        "INSERT OR IGNORE INTO __toasty_migrations (id, name, applied_at) VALUES (1, '0000_initial.sql', datetime('now'))"
+    };
+    toasty::sql::statement(insert)
+        .exec(db)
+        .await
+        .expect("record baseline migration");
+}
+
+async fn sweep_expired_sessions(db: &Db) {
+    let mut db = db.clone();
+    if let Err(error) = Session::filter(Session::fields().expires_at().le(now()))
+        .delete()
+        .exec(&mut db)
+        .await
+    {
+        eprintln!("session cleanup failed: {error}");
+    }
 }
 
 fn build_mailer() -> Mailer {
@@ -108,9 +163,28 @@ pub(crate) struct User {
 
     verification_token: Option<String>,
 
+    verification_expires: i64,
+
     reset_token: Option<String>,
 
     reset_expires: i64,
+
+    vault_salt: Option<String>,
+
+    vault_iterations: i64,
+
+    vault_iv: Option<String>,
+
+    vault_wrapped: Option<String>,
+}
+
+impl User {
+    pub fn vault_configured(&self) -> bool {
+        self.vault_iterations > 0
+            && self.vault_salt.is_some()
+            && self.vault_iv.is_some()
+            && self.vault_wrapped.is_some()
+    }
 }
 
 #[derive(Debug, toasty::Model)]
@@ -126,6 +200,21 @@ pub(crate) struct Entry {
     content: String,
 
     created_at: i64,
+
+    encrypted: bool,
+}
+
+#[derive(Debug, toasty::Model)]
+pub(crate) struct Session {
+    #[key]
+    token_hash: String,
+
+    #[index]
+    user_id: u64,
+
+    created_at: i64,
+
+    expires_at: i64,
 }
 
 pub fn db(cx: &Cx) -> Db {

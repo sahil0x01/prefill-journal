@@ -147,13 +147,17 @@
       return;
     }
     var scope = root || document;
-    var titles = scope.querySelectorAll("[data-cipher-title]");
-    var contents = Array.prototype.filter.call(
-      scope.querySelectorAll("[data-cipher-content]"),
-      // The entry editor owns its own decryption and loading state.
-      function (element) {
+
+    // The entry editor owns its own decryption and loading state.
+    function outsideEditor(elements) {
+      return Array.prototype.filter.call(elements, function (element) {
         return !element.closest("[data-entry-editor]");
-      },
+      });
+    }
+
+    var titles = outsideEditor(scope.querySelectorAll("[data-cipher-title]"));
+    var contents = outsideEditor(
+      scope.querySelectorAll("[data-cipher-content]"),
     );
     for (var t = 0; t < titles.length; t += 1) {
       markTitleLoading(titles[t]);
@@ -208,7 +212,11 @@
         }
       } catch (error) {
         clearContentLoading(contentElement);
-        clearWordLoading(wordCountElement(contentElement));
+        var failedWords = wordCountElement(contentElement);
+        clearWordLoading(failedWords);
+        if (failedWords) {
+          failedWords.textContent = "—";
+        }
         contentElement.innerHTML =
           '<p class="muted">This entry could not be decrypted in this browser.</p>';
       }

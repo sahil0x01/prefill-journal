@@ -64,22 +64,24 @@ docker compose down -v       # stop and delete data
 
 ## Design and assets
 
-The UI uses a dark pixel-inspired design system in `assets/app.css`: zero
-border radius, hard 1px rules, a rail-and-workspace layout, checkerboard pixel
-marks and a yellow-on-charcoal palette (`#FAE36A` on `#0E0E11`). Typography
-stays crisp and readable: self-hosted Alatsi for display headings, Instrument
-Sans for body copy and Spline Sans Mono for labels and metadata. All three are
-distributed under the SIL Open Font License (see `assets/fonts/OFL-*.txt`). The
-bundled files cover the Latin and Latin Extended subsets; other scripts fall
-back to system fonts. Icons are inline SVG in `src/ui.rs`; the app does not call
-a CDN at runtime.
+The UI uses a dark pixel design system in `assets/app.css`: zero border radius,
+hard 1px rules, notched card corners, hard offset shadows, checkerboard pixel
+marks and a yellow-on-charcoal palette (`#FAE36A` on `#0E0E11`). Labels use
+Instrument Sans; Spline Sans Mono is reserved for numbers and technical
+metadata. Typography stays crisp and readable: self-hosted Alatsi for display
+headings and Instrument Sans for body copy. All three fonts are distributed
+under the SIL Open Font License (see `assets/fonts/OFL-*.txt`). The bundled files
+cover the Latin and Latin Extended subsets; other scripts fall back to system
+fonts. Icons are inline SVG in `src/ui.rs`; the app does not call a CDN at
+runtime.
 
 ## Checks
 
 ```sh
 cargo fmt --check
-cargo build
-cargo test
+cargo clippy --all-targets -- -D warnings
+cargo build --locked
+cargo test --locked
 ```
 
 ## License

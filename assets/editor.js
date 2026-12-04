@@ -418,10 +418,10 @@
 
     var submitting = false;
     form.addEventListener("submit", async function (event) {
+      event.preventDefault();
       if (submitting) {
         return;
       }
-      event.preventDefault();
       clearError();
 
       if (decryptionFailed) {

@@ -294,6 +294,9 @@ pub(crate) async fn current_user(cx: &Cx) -> Result<Option<User>> {
 
 const CONTENT_SECURITY_POLICY: &str = "default-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; img-src 'self' data:; font-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'";
 
+// Bump the version when app.css changes so browsers do not reuse a cached stylesheet.
+const APP_CSS_HREF: &str = "/assets/app.css?v=2";
+
 const SECURITY_HEADERS: [(&str, &str); 7] = [
     ("content-security-policy", CONTENT_SECURITY_POLICY),
     ("cross-origin-opener-policy", "same-origin"),
@@ -385,7 +388,7 @@ async fn root(cx: &Cx, slot: Slot<'_>) -> Result<impl View> {
             <head>
                 topcoat::metadata::tags()
                 <meta name="color-scheme" content="light">
-                <link rel="stylesheet" href="/assets/app.css">
+                <link rel="stylesheet" href=(APP_CSS_HREF)>
                 <link rel="icon" href="/assets/logo.svg" type="image/svg+xml">
             </head>
             <body>
@@ -589,10 +592,15 @@ fn asset_response(bytes: &'static [u8], content_type: &'static str) -> Response 
 #[route(GET "/assets/app.css")]
 pub async fn app_css(cx: &Cx) -> Result<Response> {
     let _ = cx;
-    Ok(asset_response(
+    let mut response = asset_response(
         include_bytes!("../assets/app.css"),
         "text/css; charset=utf-8",
-    ))
+    );
+    response.headers_mut().insert(
+        header::CACHE_CONTROL,
+        HeaderValue::from_static("no-cache"),
+    );
+    Ok(response)
 }
 
 #[route(GET "/assets/editor.js")]
@@ -645,6 +653,33 @@ pub async fn jetbrains_mono_font(cx: &Cx) -> Result<Response> {
     let _ = cx;
     Ok(asset_response(
         include_bytes!("../assets/fonts/jetbrains-mono-latin-wght-normal.woff2"),
+        "font/woff2",
+    ))
+}
+
+#[route(GET "/assets/fonts/inter-latin-ext-wght-normal.woff2")]
+pub async fn inter_latin_ext_font(cx: &Cx) -> Result<Response> {
+    let _ = cx;
+    Ok(asset_response(
+        include_bytes!("../assets/fonts/inter-latin-ext-wght-normal.woff2"),
+        "font/woff2",
+    ))
+}
+
+#[route(GET "/assets/fonts/space-grotesk-latin-ext-wght-normal.woff2")]
+pub async fn space_grotesk_latin_ext_font(cx: &Cx) -> Result<Response> {
+    let _ = cx;
+    Ok(asset_response(
+        include_bytes!("../assets/fonts/space-grotesk-latin-ext-wght-normal.woff2"),
+        "font/woff2",
+    ))
+}
+
+#[route(GET "/assets/fonts/jetbrains-mono-latin-ext-wght-normal.woff2")]
+pub async fn jetbrains_mono_latin_ext_font(cx: &Cx) -> Result<Response> {
+    let _ = cx;
+    Ok(asset_response(
+        include_bytes!("../assets/fonts/jetbrains-mono-latin-ext-wght-normal.woff2"),
         "font/woff2",
     ))
 }

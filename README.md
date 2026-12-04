@@ -69,8 +69,9 @@ borders, offset shadows, a restrained paper/ink/green palette and responsive
 layouts. Typography stays crisp and readable: self-hosted Inter for body copy,
 Space Grotesk for display headings and JetBrains Mono for small labels and
 metadata. All three are distributed under the SIL Open Font License (see
-`assets/fonts/OFL-*.txt`). Icons are local SVG files; the app does not call a
-CDN at runtime.
+`assets/fonts/OFL-*.txt`). The bundled files cover the Latin and Latin Extended
+subsets; other scripts fall back to system fonts. Icons are local SVG files;
+the app does not call a CDN at runtime.
 
 ## Checks
 

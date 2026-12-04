@@ -409,18 +409,15 @@ pub async fn journal(cx: &Cx) -> Result<impl View> {
     let stats = ui::stats_from_meta(&filtered_meta, offset_minutes);
 
     let mut db = db(cx);
+    let mut count_query = Entry::filter(Entry::fields().user_id().eq(user.id));
     let mut feed_query = Entry::filter(Entry::fields().user_id().eq(user.id));
     if let Some((start, end)) = range {
+        count_query = count_query.filter(Entry::fields().created_at().ge(start));
+        count_query = count_query.filter(Entry::fields().created_at().lt(end));
         feed_query = feed_query.filter(Entry::fields().created_at().ge(start));
         feed_query = feed_query.filter(Entry::fields().created_at().lt(end));
     }
-    let filtered_total = usize::try_from(
-        feed_query
-            .count()
-            .exec(&mut db)
-            .await?,
-    )
-    .unwrap_or(usize::MAX);
+    let filtered_total = usize::try_from(count_query.count().exec(&mut db).await?).unwrap_or(usize::MAX);
     let entries = feed_query
         .order_by(Entry::fields().created_at().desc())
         .limit(PAGE_SIZE)

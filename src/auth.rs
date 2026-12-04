@@ -398,14 +398,14 @@ pub async fn register_page(cx: &Cx) -> Result<impl View> {
                                     <label class="field__label" for="vault-passphrase">"Vault passphrase"</label>
                                     <div class="input-wrap">
                                         (ui::icon("key"))
-                                        <input class="input input--icon" id="vault-passphrase" type="password" name="vault_passphrase" placeholder="At least 8 characters" autocomplete="new-password" minlength=(8.to_string()) maxlength=(256.to_string()) required="">
+                                        <input class="input input--icon" id="vault-passphrase" type="password" placeholder="At least 8 characters" autocomplete="new-password" minlength=(8.to_string()) maxlength=(256.to_string()) required="">
                                     </div>
                                 </div>
                                 <div class="field">
                                     <label class="field__label" for="vault-confirm">"Confirm vault passphrase"</label>
                                     <div class="input-wrap">
                                         (ui::icon("key"))
-                                        <input class="input input--icon" id="vault-confirm" type="password" name="vault_confirm" placeholder="Repeat your vault passphrase" autocomplete="new-password" minlength=(8.to_string()) maxlength=(256.to_string()) required="">
+                                        <input class="input input--icon" id="vault-confirm" type="password" placeholder="Repeat your vault passphrase" autocomplete="new-password" minlength=(8.to_string()) maxlength=(256.to_string()) required="">
                                     </div>
                                 </div>
                                 <p class="field__hint">"PBKDF2-SHA256 · AES-256-GCM · the passphrase never reaches the server"</p>
@@ -451,18 +451,18 @@ pub async fn login(cx: &Cx, Form(form): Form<LoginForm>) -> Result<SeeOther> {
     });
     let password_ok = verify_password(&form.password, password_hash);
 
-    if let Some(user) = user {
-        if password_ok {
-            if !user.verified {
-                return Ok(see_other("/login?error=verify"));
-            }
-            context::<RateLimiter>(cx).clear(&rate_key(cx, "login"));
-            context::<RateLimiter>(cx).clear(&format!("login-email:email:{email}"));
-            // Rotate the session on login so a pre-set cookie cannot be fixed
-            // to the authenticated account.
-            begin_session(cx, user.id).await?;
-            return Ok(see_other("/"));
+    if let Some(user) = user
+        && password_ok
+    {
+        if !user.verified {
+            return Ok(see_other("/login?error=verify"));
         }
+        context::<RateLimiter>(cx).clear(&rate_key(cx, "login"));
+        context::<RateLimiter>(cx).clear(&format!("login-email:email:{email}"));
+        // Rotate the session on login so a pre-set cookie cannot be fixed
+        // to the authenticated account.
+        begin_session(cx, user.id).await?;
+        return Ok(see_other("/"));
     }
     Ok(see_other("/login?error=credentials"))
 }

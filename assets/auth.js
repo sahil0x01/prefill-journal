@@ -76,20 +76,9 @@
       form.querySelector("[data-vault-iv]").value = wrapped.iv;
       form.querySelector("[data-vault-wrapped]").value = wrapped.wrapped;
 
-      // The passphrases themselves must never be posted. The server only gets
-      // the wrapped key and its KDF parameters.
-      passphrase.removeAttribute("name");
-      confirmation.removeAttribute("name");
-
-      try {
-        window.sessionStorage.setItem(
-          "prefill.vault.key",
-          window.PrefillCrypto.bytesToBase64(wrapped.rawKey),
-        );
-      } catch (error) {
-        /* A locked-down browser will ask for the passphrase after login. */
-      }
-
+      // The vault passphrase fields have no name, so only the wrapped key and
+      // its KDF parameters are ever posted. The raw key is not kept here: the
+      // user unlocks after verifying and logging in.
       submitting = true;
       HTMLFormElement.prototype.submit.call(form);
     } catch (error) {

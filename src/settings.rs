@@ -451,7 +451,7 @@ pub async fn api_vault_setup(cx: &Cx, Json(body): Json<VaultSetup>) -> Result<Re
     })
     .exec(&mut db)
     .await?;
-    Ok(Json(serde_json::json!({ "configured": true })).into_response(cx)?)
+    Json(serde_json::json!({ "configured": true })).into_response(cx)
 }
 
 #[route(POST "/api/vault/rewrap")]
@@ -483,5 +483,5 @@ pub async fn api_vault_rewrap(cx: &Cx, Json(body): Json<VaultSetup>) -> Result<R
     })
     .exec(&mut db)
     .await?;
-    Ok(Json(serde_json::json!({ "rewrapped": true })).into_response(cx)?)
+    Json(serde_json::json!({ "rewrapped": true })).into_response(cx)
 }

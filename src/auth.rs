@@ -238,6 +238,21 @@ async fn send_verification_email(cx: &Cx, email: &str, token: &str) -> Result<()
     Ok(())
 }
 
+async fn send_account_exists_email(cx: &Cx, email: &str) -> Result<()> {
+    let body = format!(
+        "Someone tried to create a Prefill Journal account with this email address.\n\nIf it was you, log in or reset your password at {}/login.\n\nIf it was not you, you can ignore this message.\n",
+        app_url()
+    );
+    let mail = Mail::builder()
+        .from(mail_from().parse::<Mailbox>()?)
+        .to([Mailbox::new(email)?])
+        .subject("A Prefill Journal account already exists")
+        .text(body)
+        .build()?;
+    deliver(cx, mail, "account-exists").await?;
+    Ok(())
+}
+
 async fn send_reset_email(cx: &Cx, email: &str, token: &str) -> Result<()> {
     let link = format!("{}/reset?token={}", app_url(), token);
     let body = format!(
@@ -357,7 +372,7 @@ pub async fn register_page(cx: &Cx) -> Result<impl View> {
                         if !error.is_empty() {
                             (ui::flash(cx, error, true))
                         }
-                        <form class="auth-form" method="post" action=(href!(crate::auth::register))>
+                        <form class="auth-form" id="register-form" method="post" action=(href!(crate::auth::register))>
                             <div class="field">
                                 <label class="field__label" for="register-email">"Email address"</label>
                                 <div class="input-wrap">
@@ -367,20 +382,44 @@ pub async fn register_page(cx: &Cx) -> Result<impl View> {
                                 <span class="field__hint">"We will send one verification link."</span>
                             </div>
                             <div class="field">
-                                <label class="field__label" for="register-password">"Password"</label>
+                                <label class="field__label" for="register-password">"Account password"</label>
                                 <div class="input-wrap">
                                     (ui::icon("lock"))
                                     <input class="input input--icon" id="register-password" type="password" name="password" placeholder="At least 8 characters" autocomplete="new-password" minlength=(PASSWORD_MIN.to_string()) maxlength=(PASSWORD_MAX.to_string()) required="">
                                 </div>
                             </div>
                             <div class="field">
-                                <label class="field__label" for="register-confirm">"Confirm password"</label>
+                                <label class="field__label" for="register-confirm">"Confirm account password"</label>
                                 <div class="input-wrap">
                                     (ui::icon("lock"))
-                                    <input class="input input--icon" id="register-confirm" type="password" name="confirm_password" placeholder="Repeat your password" autocomplete="new-password" minlength=(PASSWORD_MIN.to_string()) maxlength=(PASSWORD_MAX.to_string()) required="">
+                                    <input class="input input--icon" id="register-confirm" type="password" name="confirm_password" placeholder="Repeat your account password" autocomplete="new-password" minlength=(PASSWORD_MIN.to_string()) maxlength=(PASSWORD_MAX.to_string()) required="">
                                 </div>
                             </div>
-                            <button class="btn btn--primary btn--block" type="submit">"Create account" (ui::icon("arrow-right"))</button>
+                            <div class="encryption-setup" data-encryption-setup>
+                                <span class="eyebrow">"End-to-end encryption"</span>
+                                <p class="encryption-setup__copy">"Your entries are encrypted in this browser with a vault passphrase. The server only stores ciphertext. Choose a passphrase different from your account password, and keep it safe: it cannot be recovered."</p>
+                                <div class="field">
+                                    <label class="field__label" for="vault-passphrase">"Vault passphrase"</label>
+                                    <div class="input-wrap">
+                                        (ui::icon("key"))
+                                        <input class="input input--icon" id="vault-passphrase" type="password" name="vault_passphrase" placeholder="At least 8 characters" autocomplete="new-password" minlength="8" maxlength="256" required="">
+                                    </div>
+                                </div>
+                                <div class="field">
+                                    <label class="field__label" for="vault-confirm">"Confirm vault passphrase"</label>
+                                    <div class="input-wrap">
+                                        (ui::icon("key"))
+                                        <input class="input input--icon" id="vault-confirm" type="password" name="vault_confirm" placeholder="Repeat your vault passphrase" autocomplete="new-password" minlength="8" maxlength="256" required="">
+                                    </div>
+                                </div>
+                                <p class="field__hint">"PBKDF2-SHA256 · AES-256-GCM · the passphrase never reaches the server"</p>
+                                <p class="encryption-setup__error" data-encryption-error hidden=""></p>
+                                <input type="hidden" name="vault_salt" data-vault-salt>
+                                <input type="hidden" name="vault_iterations" data-vault-iterations>
+                                <input type="hidden" name="vault_iv" data-vault-iv>
+                                <input type="hidden" name="vault_wrapped" data-vault-wrapped>
+                            </div>
+                            <button class="btn btn--primary btn--block" type="submit">"Create encrypted account" (ui::icon("arrow-right"))</button>
                         </form>
                         <div class="auth-alt">
                             <p>"Already have an account? " <a href=(href!(crate::auth::login_page))>"Log in"</a>"."</p>
@@ -395,30 +434,50 @@ pub async fn register_page(cx: &Cx) -> Result<impl View> {
 
 #[route(POST "/login")]
 pub async fn login(cx: &Cx, Form(form): Form<LoginForm>) -> Result<SeeOther> {
+    if !allow(cx, "login", 10, 15 * 60) {
+        return Ok(see_other("/login?error=rate"));
+    }
     let email = normalize_email(&form.email);
+    if !allow_email(cx, "login-email", &email, 8, 15 * 60) {
+        return Ok(see_other("/login?error=rate"));
+    }
+
     let mut db = db(cx);
     let user = User::filter(User::fields().email().eq(email.clone()))
         .first()
         .exec(&mut db)
         .await?;
 
-    if let Some(user) =
-        user.filter(|user| user.verified && verify_password(&form.password, &user.password_hash))
-    {
-        // Rotate the session on login so a pre-set cookie cannot be fixed
-        // to the authenticated account.
-        if let Some(old_hash) = topcoat::session::stop(cx).await? {
-            context::<SessionStore>(cx).remove(&old_hash);
+    // Always run the password hash, even for an unknown email, so response
+    // timing does not reveal whether the account exists.
+    let password_hash = user
+        .as_ref()
+        .map_or(DUMMY_PASSWORD_HASH.as_str(), |user| {
+            user.password_hash.as_str()
+        });
+    let password_ok = verify_password(&form.password, password_hash);
+
+    if let Some(user) = user {
+        if password_ok {
+            if !user.verified {
+                return Ok(see_other("/login?error=verify"));
+            }
+            context::<RateLimiter>(cx).clear(&rate_key(cx, "login"));
+            context::<RateLimiter>(cx).clear(&format!("login-email:email:{email}"));
+            // Rotate the session on login so a pre-set cookie cannot be fixed
+            // to the authenticated account.
+            begin_session(cx, user.id).await?;
+            return Ok(see_other("/"));
         }
-        let session = topcoat::session::start(cx).await?;
-        context::<SessionStore>(cx).insert(session.token_hash, user.id);
-        return Ok(see_other("/"));
     }
     Ok(see_other("/login?error=credentials"))
 }
 
 #[route(POST "/register")]
 pub async fn register(cx: &Cx, Form(form): Form<RegisterForm>) -> Result<SeeOther> {
+    if !allow(cx, "register", 5, 60 * 60) {
+        return Ok(see_other("/register?error=rate"));
+    }
     let email = normalize_email(&form.email);
     if !valid_email(&email) {
         return Ok(see_other("/register?error=invalid_email"));
@@ -429,7 +488,21 @@ pub async fn register(cx: &Cx, Form(form): Form<RegisterForm>) -> Result<SeeOthe
     if form.password != form.confirm_password {
         return Ok(see_other("/register?error=match"));
     }
+    if !valid_vault_setup(
+        form.vault_salt.as_deref(),
+        form.vault_iterations,
+        form.vault_iv.as_deref(),
+        form.vault_wrapped.as_deref(),
+    ) {
+        return Ok(see_other("/register?error=encryption"));
+    }
+    if !allow_email(cx, "register-email", &email, 3, 60 * 60) {
+        return Ok(see_other("/register?error=rate"));
+    }
 
+    // Hash once up front so the existing-account branch costs roughly the same
+    // as the new-account branch.
+    let password_hash = hash_password(&form.password);
     let mut db = db(cx);
     let exists = User::filter(User::fields().email().eq(email.clone()))
         .first()
@@ -437,17 +510,23 @@ pub async fn register(cx: &Cx, Form(form): Form<RegisterForm>) -> Result<SeeOthe
         .await?
         .is_some();
     if exists {
-        return Ok(see_other("/register?error=exists"));
+        let _ = send_account_exists_email(cx, &email).await;
+        return Ok(see_other("/login?registered=1"));
     }
 
     let token = new_token();
     toasty::create!(User {
         email: email.clone(),
-        password_hash: hash_password(&form.password),
+        password_hash,
         verified: false,
-        verification_token: Some(token.clone()),
+        verification_token: Some(hash_token(&token)),
+        verification_expires: now() + VERIFICATION_TTL_SECONDS,
         reset_token: None,
         reset_expires: 0,
+        vault_salt: form.vault_salt,
+        vault_iterations: form.vault_iterations.unwrap_or(0),
+        vault_iv: form.vault_iv,
+        vault_wrapped: form.vault_wrapped,
     })
     .exec(&mut db)
     .await?;
@@ -461,9 +540,7 @@ pub async fn register(cx: &Cx, Form(form): Form<RegisterForm>) -> Result<SeeOthe
 
 #[route(POST "/logout")]
 pub async fn logout(cx: &Cx) -> Result<SeeOther> {
-    if let Some(hash) = topcoat::session::stop(cx).await? {
-        context::<SessionStore>(cx).remove(&hash);
-    }
+    end_session(cx).await?;
     Ok(see_other("/"))
 }
 
@@ -478,16 +555,22 @@ pub async fn verify(cx: &Cx) -> Result<impl View> {
     let mut success = false;
     if !token.is_empty() {
         let mut db = db(cx);
-        let user = User::filter(User::fields().verification_token().eq(Some(token.clone())))
-            .first()
-            .exec(&mut db)
-            .await?;
-        if let Some(mut user) = user {
+        let user = User::filter(
+            User::fields()
+                .verification_token()
+                .eq(Some(hash_token(&token))),
+        )
+        .first()
+        .exec(&mut db)
+        .await?;
+        if let Some(mut user) = user.filter(|user| user.verification_expires > now()) {
             let verified = true;
             let verification_token: Option<String> = None;
+            let verification_expires = 0i64;
             toasty::update!(user {
                 verified,
-                verification_token
+                verification_token,
+                verification_expires
             })
             .exec(&mut db)
             .await?;
@@ -576,8 +659,14 @@ pub async fn resend_page(cx: &Cx) -> Result<impl View> {
 
 #[route(POST "/verify/resend")]
 pub async fn resend_verification(cx: &Cx, Form(form): Form<ResendForm>) -> Result<SeeOther> {
+    if !allow(cx, "resend", 5, 60 * 60) {
+        return Ok(see_other("/verify/resend?error=rate"));
+    }
     let email = normalize_email(&form.email);
     if !valid_email(&email) {
+        return Ok(see_other("/verify/resend?sent=1"));
+    }
+    if !allow_email(cx, "resend-email", &email, 3, 60 * 60) {
         return Ok(see_other("/verify/resend?sent=1"));
     }
 
@@ -588,8 +677,9 @@ pub async fn resend_verification(cx: &Cx, Form(form): Form<ResendForm>) -> Resul
         .await?;
     if let Some(mut user) = user.filter(|user| !user.verified) {
         let token = new_token();
-        let verification_token = Some(token.clone());
-        toasty::update!(user { verification_token })
+        let verification_token = Some(hash_token(&token));
+        let verification_expires = now() + VERIFICATION_TTL_SECONDS;
+        toasty::update!(user { verification_token, verification_expires })
             .exec(&mut db)
             .await?;
 
@@ -645,8 +735,11 @@ pub async fn forgot_page(cx: &Cx) -> Result<impl View> {
 
 #[route(POST "/forgot")]
 pub async fn forgot(cx: &Cx, Form(form): Form<ForgotForm>) -> Result<SeeOther> {
+    if !allow(cx, "forgot", 5, 60 * 60) {
+        return Ok(see_other("/forgot?sent=1"));
+    }
     let email = normalize_email(&form.email);
-    if valid_email(&email) {
+    if valid_email(&email) && allow_email(cx, "forgot-email", &email, 3, 60 * 60) {
         let mut db = db(cx);
         let user = User::filter(User::fields().email().eq(email.clone()))
             .first()
@@ -654,14 +747,16 @@ pub async fn forgot(cx: &Cx, Form(form): Form<ForgotForm>) -> Result<SeeOther> {
             .await?;
         if let Some(mut user) = user {
             let token = new_token();
-            let reset_token = Some(token.clone());
-            let reset_expires = now() + 3_600;
+            let reset_token = Some(hash_token(&token));
+            let reset_expires = now() + RESET_TTL_SECONDS;
             toasty::update!(user {
                 reset_token,
                 reset_expires
             })
             .exec(&mut db)
             .await?;
+            // Delivery failures are logged with retry; the public response
+            // stays generic so it cannot reveal whether the address exists.
             let _ = send_reset_email(cx, &email, &token).await;
         }
     }
@@ -741,6 +836,9 @@ pub async fn reset_page(cx: &Cx) -> Result<impl View> {
 
 #[route(POST "/reset")]
 pub async fn reset(cx: &Cx, Form(form): Form<ResetForm>) -> Result<SeeOther> {
+    if !allow(cx, "reset", 10, 60 * 60) {
+        return Ok(see_other("/reset?error=invalid"));
+    }
     let token = form.token;
     let token_suffix = if safe_token(&token) {
         format!("&token={token}")
@@ -759,10 +857,14 @@ pub async fn reset(cx: &Cx, Form(form): Form<ResetForm>) -> Result<SeeOther> {
     }
 
     let mut db = db(cx);
-    let user = User::filter(User::fields().reset_token().eq(Some(token.clone())))
-        .first()
-        .exec(&mut db)
-        .await?;
+    let user = User::filter(
+        User::fields()
+            .reset_token()
+            .eq(Some(hash_token(&token))),
+    )
+    .first()
+    .exec(&mut db)
+    .await?;
     if let Some(mut user) = user.filter(|user| user.reset_expires > now()) {
         let password_hash = hash_password(&form.password);
         let reset_token: Option<String> = None;
@@ -774,7 +876,8 @@ pub async fn reset(cx: &Cx, Form(form): Form<ResetForm>) -> Result<SeeOther> {
         })
         .exec(&mut db)
         .await?;
-        context::<SessionStore>(cx).remove_user(user.id);
+        end_user_sessions(cx, user.id).await?;
+        end_session(cx).await?;
         return Ok(see_other("/login?reset=1"));
     }
     Ok(see_other("/reset?error=invalid"))

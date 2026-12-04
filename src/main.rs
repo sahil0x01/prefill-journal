@@ -27,7 +27,7 @@ use topcoat::{
 
 /// Bump when any file in `assets/` changes. Asset URLs are content-versioned
 /// and served with a long immutable cache lifetime.
-pub const ASSET_VERSION: &str = "8";
+pub const ASSET_VERSION: &str = "9";
 
 pub fn app_url() -> String {
     std::env::var("APP_URL").unwrap_or_else(|_| "http://127.0.0.1:3000".to_string())
@@ -545,7 +545,7 @@ pub(crate) async fn current_user(cx: &Cx) -> Result<Option<User>> {
 
 const CONTENT_SECURITY_POLICY: &str = "default-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; img-src 'self' data:; font-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'";
 
-const APP_CSS_HREF: &str = "/assets/app.css?v=8";
+const APP_CSS_HREF: &str = "/assets/app.css?v=9";
 
 const SECURITY_HEADERS: [(&str, &str); 7] = [
     ("content-security-policy", CONTENT_SECURITY_POLICY),
@@ -703,7 +703,7 @@ async fn root(cx: &Cx, slot: Slot<'_>) -> Result<impl View> {
                 topcoat::metadata::tags()
                 <meta name="color-scheme" content="dark light">
                 <link rel="stylesheet" href=(APP_CSS_HREF)>
-                <link rel="icon" href=(format!("/assets/logo.svg?v={ASSET_VERSION}")) type="image/svg+xml">
+                <link rel="icon" href=(format!("/assets/logo.svg?v={ASSET_VERSION}")) type="image/svg+xml" sizes="any">
                 <script src=(format!("/assets/preferences.js?v={ASSET_VERSION}"))></script>
                 <script src=(format!("/assets/vault.js?v={ASSET_VERSION}")) defer=""></script>
                 <script src=(format!("/assets/auth.js?v={ASSET_VERSION}")) defer=""></script>

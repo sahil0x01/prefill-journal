@@ -8,6 +8,77 @@
     return window.PrefillCrypto;
   }
 
+  function nextFrame() {
+    return new Promise(function (resolve) {
+      window.requestAnimationFrame(function () {
+        window.requestAnimationFrame(resolve);
+      });
+    });
+  }
+
+  function skeletonStack(count) {
+    var stack = document.createElement("div");
+    stack.className = "skeleton-stack";
+    stack.setAttribute("aria-hidden", "true");
+    stack.setAttribute("data-skeleton-stack", "");
+    var widths = ["", "skeleton-line--medium", "skeleton-line--short"];
+    for (var i = 0; i < count; i += 1) {
+      var line = document.createElement("span");
+      line.className = "skeleton-line " + widths[i % widths.length];
+      stack.appendChild(line);
+    }
+    return stack;
+  }
+
+  function markTitleLoading(element) {
+    if (!element || element.dataset.decrypted === "1") {
+      return;
+    }
+    element.classList.add("skeleton-text");
+    element.textContent = "";
+  }
+
+  function markContentLoading(element) {
+    if (!element || element.dataset.decrypted === "1") {
+      return;
+    }
+    element.textContent = "";
+    element.appendChild(skeletonStack(3));
+    element.dataset.skeleton = "1";
+    element.setAttribute("aria-busy", "true");
+  }
+
+  function clearContentLoading(element) {
+    delete element.dataset.skeleton;
+    element.removeAttribute("aria-busy");
+    element
+      .querySelectorAll("[data-skeleton-stack]")
+      .forEach(function (node) {
+        node.remove();
+      });
+  }
+
+  function wordCountElement(contentElement) {
+    var article = contentElement.closest("article");
+    return article
+      ? article.querySelector("[data-word-count]")
+      : document.querySelector('[data-word-count="full"]');
+  }
+
+  function markWordLoading(element) {
+    if (!element) {
+      return;
+    }
+    element.classList.add("skeleton-text", "skeleton-text--inline");
+    element.textContent = "";
+  }
+
+  function clearWordLoading(element) {
+    if (element) {
+      element.classList.remove("skeleton-text", "skeleton-text--inline");
+    }
+  }
+
   async function fetchEntries() {
     if (entriesCache) {
       return entriesCache;
@@ -76,7 +147,30 @@
       return;
     }
     var scope = root || document;
-    var titles = scope.querySelectorAll("[data-cipher-title]");
+
+    // The entry editor owns its own decryption and loading state.
+    function outsideEditor(elements) {
+      return Array.prototype.filter.call(elements, function (element) {
+        return !element.closest("[data-entry-editor]");
+      });
+    }
+
+    var titles = outsideEditor(scope.querySelectorAll("[data-cipher-title]"));
+    var contents = outsideEditor(
+      scope.querySelectorAll("[data-cipher-content]"),
+    );
+    for (var t = 0; t < titles.length; t += 1) {
+      markTitleLoading(titles[t]);
+    }
+    for (var c = 0; c < contents.length; c += 1) {
+      if (contents[c].dataset.decrypted === "1") {
+        continue;
+      }
+      markContentLoading(contents[c]);
+      markWordLoading(wordCountElement(contents[c]));
+    }
+    await nextFrame();
+
     for (var i = 0; i < titles.length; i += 1) {
       var titleElement = titles[i];
       if (titleElement.dataset.decrypted === "1") {
@@ -87,13 +181,14 @@
           "title",
           titleElement.dataset.cipherTitle,
         );
+        titleElement.classList.remove("skeleton-text");
         titleElement.dataset.decrypted = "1";
       } catch (error) {
+        titleElement.classList.remove("skeleton-text");
         titleElement.textContent = "Encrypted entry";
       }
     }
 
-    var contents = scope.querySelectorAll("[data-cipher-content]");
     for (var j = 0; j < contents.length; j += 1) {
       var contentElement = contents[j];
       if (contentElement.dataset.decrypted === "1") {
@@ -106,17 +201,22 @@
             contentElement.dataset.cipherContent,
           ),
         );
+        clearContentLoading(contentElement);
         contentElement.innerHTML = html;
         contentElement.dataset.decrypted = "1";
-        var article = contentElement.closest("article");
-        var words = article
-          ? article.querySelector("[data-word-count]")
-          : document.querySelector('[data-word-count="full"]');
+        var words = wordCountElement(contentElement);
+        clearWordLoading(words);
         if (words) {
           var count = crypto().wordCount(html);
           words.textContent = count + (count === 1 ? " word" : " words");
         }
       } catch (error) {
+        clearContentLoading(contentElement);
+        var failedWords = wordCountElement(contentElement);
+        clearWordLoading(failedWords);
+        if (failedWords) {
+          failedWords.textContent = "—";
+        }
         contentElement.innerHTML =
           '<p class="muted">This entry could not be decrypted in this browser.</p>';
       }
@@ -124,20 +224,36 @@
   }
 
   async function updateDashboardWords() {
-    if (!document.querySelector("[data-stat-words]")) {
+    var targets = document.querySelectorAll("[data-stat-words]");
+    if (!targets.length) {
       return;
     }
     if (!(await crypto().hasKey())) {
       return;
     }
-    var entries = await decryptAll();
+    targets.forEach(function (element) {
+      element.classList.add("skeleton-text", "skeleton-text--stat");
+      element.textContent = "";
+    });
+    var entries = null;
+    try {
+      entries = await decryptAll();
+    } catch (error) {
+      entries = null;
+    }
+    targets.forEach(function (element) {
+      element.classList.remove("skeleton-text", "skeleton-text--stat");
+    });
     if (!entries) {
+      targets.forEach(function (element) {
+        element.textContent = "—";
+      });
       return;
     }
     var total = entries.reduce(function (sum, entry) {
       return sum + crypto().wordCount(entry.content);
     }, 0);
-    document.querySelectorAll("[data-stat-words]").forEach(function (element) {
+    targets.forEach(function (element) {
       element.textContent = String(total);
     });
   }
@@ -243,6 +359,55 @@
     };
   }
 
+  function buildSkeletonCard() {
+    var article = document.createElement("article");
+    article.className = "entry-card entry-card--skeleton";
+    article.setAttribute("aria-hidden", "true");
+
+    var head = document.createElement("header");
+    head.className = "entry-card__head";
+    var date = document.createElement("span");
+    date.className = "skeleton-line skeleton-line--date";
+    var meta = document.createElement("span");
+    meta.className = "skeleton-line skeleton-line--meta";
+    head.appendChild(date);
+    head.appendChild(meta);
+
+    var title = document.createElement("h2");
+    title.className = "entry-card__title";
+    var titleLine = document.createElement("span");
+    titleLine.className = "skeleton-line skeleton-line--title";
+    title.appendChild(titleLine);
+
+    article.appendChild(head);
+    article.appendChild(title);
+    article.appendChild(skeletonStack(3));
+    return article;
+  }
+
+  function showSearchLoading(query) {
+    var ui = resultsElements();
+    if (ui.heading) {
+      ui.heading.textContent = 'Search results for "' + query + '"';
+    }
+    if (ui.count) {
+      ui.count.textContent = "Decrypting in this browser…";
+    }
+    if (ui.feed) {
+      ui.feed.textContent = "";
+      for (var i = 0; i < 3; i += 1) {
+        ui.feed.appendChild(buildSkeletonCard());
+      }
+    }
+    if (ui.results) {
+      ui.results.hidden = false;
+      ui.results.setAttribute("aria-busy", "true");
+    }
+    if (ui.regular) {
+      ui.regular.hidden = true;
+    }
+  }
+
   async function runSearch(rawQuery) {
     var ui = resultsElements();
     var query = String(rawQuery || "").trim();
@@ -258,17 +423,38 @@
 
     var entries;
     try {
+      showSearchLoading(query);
       entries = await decryptAll();
     } catch (error) {
+      if (ui.results) {
+        ui.results.removeAttribute("aria-busy");
+      }
+      if (ui.feed) {
+        ui.feed.textContent = "";
+      }
+      if (ui.count) {
+        ui.count.textContent =
+          "Search could not run. Reload the page and try again.";
+      }
       return;
     }
     if (!entries) {
+      if (ui.results) {
+        ui.results.removeAttribute("aria-busy");
+        ui.results.hidden = true;
+      }
+      if (ui.regular) {
+        ui.regular.hidden = false;
+      }
       pendingSearch = query;
       crypto().requestUnlock();
       return;
     }
 
     pendingSearch = null;
+    if (ui.results) {
+      ui.results.removeAttribute("aria-busy");
+    }
     if (ui.heading) {
       ui.heading.textContent = 'Search results for "' + query + '"';
     }
@@ -311,6 +497,7 @@
     }
     if (ui.results) {
       ui.results.hidden = true;
+      ui.results.removeAttribute("aria-busy");
     }
     if (ui.regular) {
       ui.regular.hidden = false;

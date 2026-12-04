@@ -1303,6 +1303,157 @@ input[type="search"]::-webkit-search-cancel-button {
 }
 
 /* --------------------------------------------------------------------------
+   Loading skeletons
+   -------------------------------------------------------------------------- */
+
+.skeleton-line,
+.skeleton-text {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  background: var(--surface-high);
+  color: transparent;
+  user-select: none;
+}
+
+.skeleton-line::after,
+.skeleton-text::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 45%;
+  background: var(--primary);
+  opacity: 0.16;
+  transform: translateX(-120%);
+  animation: skeleton-scan 1.1s steps(10, end) infinite;
+}
+
+@keyframes skeleton-scan {
+  from {
+    transform: translateX(-120%);
+  }
+
+  to {
+    transform: translateX(320%);
+  }
+}
+
+.skeleton-line {
+  height: 10px;
+  width: 100%;
+}
+
+.skeleton-text {
+  display: inline-block;
+  width: 52%;
+  height: 0.9em;
+  min-height: 14px;
+  vertical-align: middle;
+}
+
+.skeleton-text--wide {
+  width: 72%;
+}
+
+.skeleton-text--short {
+  width: 34%;
+}
+
+.skeleton-text--stat {
+  width: 64px;
+  height: 34px;
+  min-height: 0;
+  vertical-align: top;
+}
+
+.skeleton-text--inline {
+  width: 48px;
+  height: 10px;
+  min-height: 0;
+}
+
+.skeleton-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.skeleton-stack--editor {
+  gap: 12px;
+  padding: 2px 0;
+}
+
+.skeleton-line--title {
+  height: 24px;
+  width: 62%;
+}
+
+.skeleton-line--date {
+  height: 16px;
+  width: 124px;
+}
+
+.skeleton-line--meta {
+  height: 10px;
+  width: 82px;
+}
+
+.skeleton-line--short {
+  width: 42%;
+}
+
+.skeleton-line--medium {
+  width: 70%;
+}
+
+.skeleton-line--editor {
+  height: 12px;
+}
+
+.skeleton-stack--editor .skeleton-line:nth-child(1) {
+  width: 92%;
+}
+
+.skeleton-stack--editor .skeleton-line:nth-child(2) {
+  width: 68%;
+}
+
+.skeleton-stack--editor .skeleton-line:nth-child(3) {
+  width: 86%;
+}
+
+.skeleton-stack--editor .skeleton-line:nth-child(4) {
+  width: 54%;
+}
+
+.skeleton-stack--editor .skeleton-line:nth-child(5) {
+  width: 78%;
+}
+
+.skeleton-stack--editor .skeleton-line:nth-child(6) {
+  width: 44%;
+}
+
+.skeleton-stack--editor .skeleton-line:nth-child(7) {
+  width: 72%;
+}
+
+.skeleton-line--title-input {
+  position: absolute;
+  top: 8px;
+  right: 32%;
+  left: 0;
+  width: auto;
+  height: 30px;
+}
+
+.entry-card--skeleton {
+  pointer-events: none;
+}
+
+/* --------------------------------------------------------------------------
    Prose (viewed entries and the Tiptap canvas)
    -------------------------------------------------------------------------- */
 
@@ -1483,6 +1634,7 @@ input[type="search"]::-webkit-search-cancel-button {
 }
 
 .field--title {
+  position: relative;
   padding: 0;
 }
 
@@ -1561,6 +1713,119 @@ input[type="search"]::-webkit-search-cancel-button {
   font-size: 16px;
   line-height: 26px;
   pointer-events: none;
+}
+
+/* --------------------------------------------------------------------------
+   Encryption animation
+   -------------------------------------------------------------------------- */
+
+.encrypt-fx {
+  position: absolute;
+  inset: -1px;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 22px;
+  overflow: hidden;
+  background: var(--surface-container);
+  border: 1px solid var(--outline-variant);
+}
+
+.encrypt-fx__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--outline-variant);
+}
+
+.encrypt-fx__label {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-family: var(--font-body);
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 600;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+  color: var(--primary);
+}
+
+.encrypt-fx__mark {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  background: var(--primary);
+  box-shadow: 4px 4px 0 var(--primary);
+  animation: encrypt-pulse 0.52s steps(2, end) infinite;
+}
+
+@keyframes encrypt-pulse {
+  50% {
+    opacity: 0.25;
+  }
+}
+
+.encrypt-fx__title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 30px;
+  line-height: 36px;
+  font-weight: 400;
+  letter-spacing: -0.3px;
+  color: var(--primary);
+  overflow-wrap: anywhere;
+}
+
+.encrypt-fx__body {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  font-size: 16px;
+  line-height: 26px;
+  color: var(--on-surface);
+}
+
+.encrypt-fx__line {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.encrypt-fx__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px solid var(--outline-variant);
+}
+
+.encrypt-fx__bar {
+  height: 6px;
+  background: var(--bg);
+  border: 1px solid var(--outline-variant);
+}
+
+.encrypt-fx__bar span {
+  display: block;
+  width: 0;
+  height: 100%;
+  background: var(--primary);
+}
+
+.encrypt-fx.is-complete .encrypt-fx__mark {
+  animation: none;
+  background: var(--success);
+  box-shadow: 4px 4px 0 var(--success);
+}
+
+.encrypt-fx.is-complete .encrypt-fx__label,
+.encrypt-fx.is-complete .encrypt-fx__title {
+  color: var(--success);
 }
 
 /* --------------------------------------------------------------------------
@@ -2652,6 +2917,25 @@ input[type="search"]::-webkit-search-cancel-button {
     left: 12px;
   }
 
+  .encrypt-fx {
+    padding: 14px;
+  }
+
+  .encrypt-fx__title {
+    font-size: 24px;
+    line-height: 30px;
+  }
+
+  .encrypt-fx__body {
+    font-size: 15px;
+    line-height: 24px;
+  }
+
+  .skeleton-line--title-input {
+    right: 20%;
+    height: 26px;
+  }
+
   .dash-head__title {
     font-size: 30px;
     line-height: 36px;
@@ -2714,6 +2998,13 @@ input[type="search"]::-webkit-search-cancel-button {
   *::before,
   *::after {
     transition: none !important;
+    animation: none !important;
+  }
+
+  .skeleton-line::after,
+  .skeleton-text::after {
+    opacity: 0.06;
+    transform: none;
   }
 }
 

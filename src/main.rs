@@ -703,7 +703,7 @@ async fn root(cx: &Cx, slot: Slot<'_>) -> Result<impl View> {
                 topcoat::metadata::tags()
                 <meta name="color-scheme" content="dark light">
                 <link rel="stylesheet" href=(APP_CSS_HREF)>
-                <link rel="icon" href=(format!("/assets/logo.svg?v={ASSET_VERSION}")) type="image/svg+xml">
+                <link rel="icon" href=(format!("/assets/logo.svg?v={ASSET_VERSION}")) type="image/svg+xml" sizes="any">
                 <script src=(format!("/assets/preferences.js?v={ASSET_VERSION}"))></script>
                 <script src=(format!("/assets/vault.js?v={ASSET_VERSION}")) defer=""></script>
                 <script src=(format!("/assets/auth.js?v={ASSET_VERSION}")) defer=""></script>

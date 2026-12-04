@@ -1,0 +1,372 @@
+use std::collections::{BTreeSet, HashSet};
+use std::sync::LazyLock;
+
+use time::OffsetDateTime;
+use time::format_description::FormatItem;
+use time::macros::format_description;
+use topcoat::view::{View, view};
+
+use crate::{Entry, now};
+
+static ALLOWED_TAGS: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
+    HashSet::from([
+        "p", "br", "strong", "em", "s", "code", "pre", "blockquote", "ul", "ol", "li", "h1", "h2",
+        "h3", "h4", "h5", "h6", "hr",
+    ])
+});
+
+const DATE_FORMAT: &[FormatItem<'static>] =
+    format_description!("[month repr:short] [day padding:none], [year]");
+const FULL_DATE_FORMAT: &[FormatItem<'static>] =
+    format_description!("[month repr:long] [day padding:none], [year] at [hour]:[minute] UTC");
+const TIME_FORMAT: &[FormatItem<'static>] = format_description!("[hour]:[minute]");
+const ISO_FORMAT: &[FormatItem<'static>] =
+    format_description!("[year]-[month]-[day]T[hour]:[minute]:[second]Z");
+
+const PROMPTS: [&str; 8] = [
+    "What did today teach you that yesterday could not?",
+    "Write about a small thing you noticed this morning.",
+    "What are you carrying that you could set down?",
+    "Describe a place you would like to return to.",
+    "What is one sentence you want to remember from today?",
+    "Who made your day easier, and how?",
+    "What would you tell yourself one year ago?",
+    "What are you looking forward to next?",
+];
+
+/// Keep only the markup the bundled Tiptap editor produces.
+pub fn sanitize_html(input: &str) -> String {
+    ammonia::Builder::default()
+        .tags(ALLOWED_TAGS.clone())
+        .generic_attributes(HashSet::new())
+        .url_schemes(HashSet::new())
+        .clean(input)
+        .to_string()
+}
+
+fn decode_entity(entity: &str) -> Option<char> {
+    match entity {
+        "amp" => Some('&'),
+        "apos" | "#39" => Some('\''),
+        "gt" => Some('>'),
+        "lt" => Some('<'),
+        "nbsp" => Some('\u{a0}'),
+        "quot" => Some('"'),
+        _ => {
+            let number = entity.strip_prefix('#')?;
+            let code = match number.strip_prefix(['x', 'X']) {
+                Some(hex) => u32::from_str_radix(hex, 16).ok()?,
+                None => number.parse::<u32>().ok()?,
+            };
+            char::from_u32(code)
+        }
+    }
+}
+
+fn decode_entities(input: &str) -> String {
+    let mut output = String::with_capacity(input.len());
+    let mut rest = input;
+
+    while let Some(ampersand) = rest.find('&') {
+        output.push_str(&rest[..ampersand]);
+        let after = &rest[ampersand..];
+        let semicolon = after
+            .char_indices()
+            .take(13)
+            .find(|(_, character)| *character == ';')
+            .map(|(index, _)| index);
+
+        if let Some(end) = semicolon {
+            if let Some(decoded) = decode_entity(&after[1..end]) {
+                output.push(decoded);
+                rest = &after[end + 1..];
+                continue;
+            }
+        }
+
+        output.push('&');
+        rest = &after[1..];
+    }
+
+    output.push_str(rest);
+    output
+}
+
+/// Plain text of stored editor HTML, for snippets, counts and exports.
+pub fn plain_text(input: &str) -> String {
+    let mut text = String::with_capacity(input.len());
+    let mut tag = String::new();
+    let mut inside_tag = false;
+
+    for character in input.chars() {
+        if inside_tag {
+            if character == '>' {
+                inside_tag = false;
+                let name = tag
+                    .trim_start_matches('/')
+                    .trim()
+                    .split_whitespace()
+                    .next()
+                    .unwrap_or_default()
+                    .to_ascii_lowercase();
+                if matches!(
+                    name.as_str(),
+                    "p" | "br"
+                        | "h1"
+                        | "h2"
+                        | "h3"
+                        | "h4"
+                        | "h5"
+                        | "h6"
+                        | "li"
+                        | "ul"
+                        | "ol"
+                        | "blockquote"
+                        | "pre"
+                        | "hr"
+                        | "div"
+                ) {
+                    text.push(' ');
+                }
+                tag.clear();
+            } else {
+                tag.push(character);
+            }
+        } else if character == '<' {
+            inside_tag = true;
+            tag.clear();
+        } else {
+            text.push(character);
+        }
+    }
+
+    decode_entities(&text)
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+pub fn word_count(input: &str) -> usize {
+    plain_text(input).split_whitespace().count()
+}
+
+pub fn snippet(input: &str, max_characters: usize) -> String {
+    let text = plain_text(input);
+    if text.chars().count() <= max_characters {
+        return text;
+    }
+    if max_characters == 0 {
+        return "…".to_owned();
+    }
+
+    let cut = text
+        .char_indices()
+        .nth(max_characters)
+        .map(|(index, _)| index)
+        .unwrap_or(text.len());
+    let mut truncated = text[..cut].trim_end();
+    let cut_splits_word = text[cut..]
+        .chars()
+        .next()
+        .is_some_and(|character| !character.is_whitespace());
+    if cut_splits_word {
+        if let Some((head, _)) = truncated.rsplit_once(' ') {
+            truncated = head;
+        }
+    }
+    format!("{truncated}…")
+}
+
+fn timestamp(created_at: i64) -> Option<OffsetDateTime> {
+    OffsetDateTime::from_unix_timestamp(created_at).ok()
+}
+
+pub fn entry_date(created_at: i64) -> String {
+    let Some(date) = timestamp(created_at) else {
+        return "Unknown date".to_owned();
+    };
+
+    let day = created_at.div_euclid(86_400);
+    let today = now().div_euclid(86_400);
+    let time = date
+        .format(TIME_FORMAT)
+        .unwrap_or_else(|_| "00:00".to_owned());
+
+    match today - day {
+        0 => format!("Today · {time}"),
+        1 => format!("Yesterday · {time}"),
+        _ => date
+            .format(DATE_FORMAT)
+            .unwrap_or_else(|_| "Unknown date".to_owned()),
+    }
+}
+
+pub fn full_date(created_at: i64) -> String {
+    timestamp(created_at)
+        .and_then(|date| date.format(FULL_DATE_FORMAT).ok())
+        .unwrap_or_else(|| "Unknown date".to_owned())
+}
+
+pub fn iso_date(created_at: i64) -> String {
+    timestamp(created_at)
+        .and_then(|date| date.format(ISO_FORMAT).ok())
+        .unwrap_or_default()
+}
+
+pub fn display_name(email: &str) -> String {
+    email
+        .split('@')
+        .next()
+        .unwrap_or("writer")
+        .replace(['.', '_', '-'], " ")
+}
+
+pub fn writing_prompt() -> &'static str {
+    let index = (now() / 86_400).rem_euclid(PROMPTS.len() as i64) as usize;
+    PROMPTS[index]
+}
+
+pub fn newest_first(entries: &mut [Entry]) {
+    entries.sort_by_key(|entry| std::cmp::Reverse(entry.created_at));
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct Stats {
+    pub entries: usize,
+    pub words: usize,
+    pub days: usize,
+}
+
+pub fn stats(entries: &[Entry]) -> Stats {
+    let mut days = BTreeSet::new();
+    let mut words = 0;
+
+    for entry in entries {
+        days.insert(entry.created_at.div_euclid(86_400));
+        words += word_count(&entry.content);
+    }
+
+    Stats {
+        entries: entries.len(),
+        words,
+        days: days.len(),
+    }
+}
+
+pub fn flash(message: &str, is_error: bool) -> impl View {
+    let class = if is_error {
+        "flash flash--error"
+    } else {
+        "flash"
+    };
+    let role = if is_error { "alert" } else { "status" };
+    let message = message.to_owned();
+
+    view! {
+        <p class=(class) role=(role)>(message)</p>
+    }
+}
+
+pub fn entry_card(entry: &Entry) -> impl View {
+    let title = entry.title.clone();
+    let snippet = snippet(&entry.content, 150);
+    let words = word_count(&entry.content);
+    let date = entry_date(entry.created_at);
+    let full = full_date(entry.created_at);
+    let iso = iso_date(entry.created_at);
+    let view_href = format!("/journal/view?id={}", entry.id);
+    let edit_href = format!("/journal/edit?id={}", entry.id);
+    let delete_href = format!("/journal/delete?id={}", entry.id);
+
+    view! {
+        <article class="entry-card">
+            <a class="entry-card__title" href=(view_href.clone())>(title)</a>
+            if !snippet.is_empty() {
+                <p class="entry-card__snippet">(snippet)</p>
+            }
+            <div class="entry-card__meta">
+                <time datetime=(iso) title=(full)>(date)</time>
+                <span>"·"</span>
+                <span>(format!("{words} words"))</span>
+                <span class="entry-card__actions">
+                    <a href=(view_href)>"Read"</a>
+                    <a href=(edit_href)>"Edit"</a>
+                    <a class="danger-link" href=(delete_href)>"Delete"</a>
+                </span>
+            </div>
+        </article>
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        entry_date, full_date, iso_date, plain_text, sanitize_html, snippet, stats, word_count,
+    };
+    use crate::Entry;
+
+    #[test]
+    fn sanitizer_keeps_editor_markup() {
+        let html = "<h2>Notes</h2><p><strong>Bold</strong> and <em>italic</em></p><ul><li>one</li></ul>";
+        assert_eq!(sanitize_html(html), html);
+    }
+
+    #[test]
+    fn sanitizer_removes_scripts_handlers_and_images() {
+        let html = r#"<p onclick="alert(1)">Safe<script>alert(1)</script><img src=x onerror=alert(1)></p>"#;
+        let cleaned = sanitize_html(html);
+        assert_eq!(cleaned, "<p>Safe</p>");
+    }
+
+    #[test]
+    fn words_come_from_visible_text() {
+        assert_eq!(plain_text("<p>Hello&nbsp;<strong>world</strong>!</p>"), "Hello world!");
+        assert_eq!(word_count("<p>One two <em>three</em></p>"), 3);
+        assert_eq!(word_count("&lt;not a tag&gt;"), 3);
+    }
+
+    #[test]
+    fn snippets_stop_on_a_word_boundary() {
+        assert_eq!(snippet("<p>The quick brown fox jumps</p>", 15), "The quick brown…");
+        assert_eq!(snippet("<p>Short</p>", 20), "Short");
+    }
+
+    #[test]
+    fn dates_are_stable_utc_values() {
+        assert_eq!(iso_date(0), "1970-01-01T00:00:00Z");
+        assert_eq!(full_date(0), "January 1, 1970 at 00:00 UTC");
+        assert!(entry_date(0).contains("1970"));
+    }
+
+    #[test]
+    fn stats_count_entries_words_and_distinct_days() {
+        let entries = vec![
+            Entry {
+                id: 1,
+                user_id: 1,
+                title: "Monday".to_owned(),
+                content: "<p>one two</p>".to_owned(),
+                created_at: 86_400,
+            },
+            Entry {
+                id: 2,
+                user_id: 1,
+                title: "Same day".to_owned(),
+                content: "<p>three four five</p>".to_owned(),
+                created_at: 90_000,
+            },
+            Entry {
+                id: 3,
+                user_id: 1,
+                title: "Next day".to_owned(),
+                content: "<p>six</p>".to_owned(),
+                created_at: 172_800,
+            },
+        ];
+
+        let stats = stats(&entries);
+        assert_eq!(stats.entries, 3);
+        assert_eq!(stats.words, 6);
+        assert_eq!(stats.days, 2);
+    }
+}

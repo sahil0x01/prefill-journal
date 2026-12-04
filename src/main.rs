@@ -1,25 +1,35 @@
 mod auth;
 mod journal;
+mod settings;
+mod ui;
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use http::header::{self, HeaderName, HeaderValue};
 use toasty::Db;
-use topcoat::cookie::Cookies;
-use topcoat::router::RouterBuilderDiscoverExt;
+use topcoat::metadata::Metadata;
+use topcoat::router::response::response_headers;
+use topcoat::router::{
+    Body, Next, RouterBuilderDiscoverExt, Slot, href, layer, layout, module_router, page, route,
+};
 use topcoat::{
     Result,
     context::{Cx, context},
     cookie::CookieLayer,
     mail::{FileTransport, Mailer, SmtpTransport},
-    router::{Slot, href, layout, module_router, page, route},
+    router::response::Response,
     session::{self, TokenHash},
     view::{View, view},
 };
 
 pub fn app_url() -> String {
     std::env::var("APP_URL").unwrap_or_else(|_| "http://127.0.0.1:3000".to_string())
+}
+
+pub fn mail_from() -> String {
+    std::env::var("MAIL_FROM").unwrap_or_else(|_| "noreply@example.com".to_string())
 }
 
 #[tokio::main]
@@ -118,7 +128,7 @@ pub(crate) struct Entry {
     created_at: i64,
 }
 
-fn db(cx: &Cx) -> Db {
+pub fn db(cx: &Cx) -> Db {
     context::<Db>(cx).clone()
 }
 
@@ -271,78 +281,358 @@ pub(crate) async fn current_user(cx: &Cx) -> Result<Option<User>> {
     Ok(User::get_by_id(&mut db, user_id).await.ok())
 }
 
-#[layout]
+const CONTENT_SECURITY_POLICY: &str = "default-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; img-src 'self' data:; font-src 'self'; style-src 'self'; script-src 'self'; connect-src 'self'";
+
+const SECURITY_HEADERS: [(&str, &str); 7] = [
+    ("content-security-policy", CONTENT_SECURITY_POLICY),
+    ("cross-origin-opener-policy", "same-origin"),
+    ("cross-origin-resource-policy", "same-origin"),
+    ("permissions-policy", "camera=(), geolocation=(), microphone=()"),
+    ("referrer-policy", "same-origin"),
+    ("x-content-type-options", "nosniff"),
+    ("x-frame-options", "DENY"),
+];
+
+/// Add security headers to every response, and reject cross-site form posts.
+///
+/// The session cookie is SameSite=Lax, and this origin check is a second lock
+/// on the same door for state-changing requests.
+#[layer]
+async fn security(cx: &Cx, body: Body, next: Next<'_>) -> Result<Response> {
+    let headers = response_headers(cx);
+    for (name, value) in SECURITY_HEADERS {
+        headers.append(
+            HeaderName::from_static(name),
+            HeaderValue::from_static(value),
+        );
+    }
+
+    if topcoat::router::request::method(cx) == http::Method::POST && !same_origin(cx) {
+        return Err(topcoat::router::error::forbidden("cross-origin request rejected").into());
+    }
+
+    next.run(cx, body).await
+}
+
+fn origin_authority(url: &str) -> Option<&str> {
+    let (scheme, rest) = url.split_once("://")?;
+    if !scheme.eq_ignore_ascii_case("http") && !scheme.eq_ignore_ascii_case("https") {
+        return None;
+    }
+    let authority = rest.split(['/', '?', '#']).next()?;
+    (!authority.is_empty()).then_some(authority)
+}
+
+fn same_origin(cx: &Cx) -> bool {
+    let headers = topcoat::router::request::headers(cx);
+    let host = headers
+        .get(header::HOST)
+        .and_then(|value| value.to_str().ok());
+    let app_authority = origin_authority(&app_url()).map(str::to_owned);
+    let allowed = |authority: &str| {
+        host.is_some_and(|host| host.eq_ignore_ascii_case(authority))
+            || app_authority
+                .as_deref()
+                .is_some_and(|app| app.eq_ignore_ascii_case(authority))
+    };
+
+    if let Some(origin) = headers
+        .get(header::ORIGIN)
+        .and_then(|value| value.to_str().ok())
+    {
+        return origin_authority(origin).is_some_and(allowed);
+    }
+
+    if let Some(referer) = headers
+        .get(header::REFERER)
+        .and_then(|value| value.to_str().ok())
+    {
+        return origin_authority(referer).is_some_and(allowed);
+    }
+
+    false
+}
+
+#[layout("/", with(Metadata::new()
+    .title("Prefill Journal")
+    .description("A quiet, open-source journal with rich text, search and email auth.")
+    .theme_color("#3d6b4f")))]
 async fn root(cx: &Cx, slot: Slot<'_>) -> Result<impl View> {
     let user = current_user(cx).await?;
+    let path = topcoat::router::request::uri(cx).path().to_owned();
+    let journal_active = path.starts_with("/journal") && path != "/journal/new";
+    let settings_active = path.starts_with("/settings");
+
     Ok(view! {
         <!DOCTYPE html>
-        <html>
+        <html lang="en">
             <head>
-                <title>"Prefill Journal"</title>
-                topcoat::dev::script()
+                topcoat::metadata::tags()
+                <meta name="color-scheme" content="light">
+                <link rel="stylesheet" href="/assets/app.css">
+                <link rel="icon" href="/assets/logo.svg" type="image/svg+xml">
             </head>
             <body>
-                <nav style="display:flex; gap:1rem; padding:1rem; border-bottom:1px solid #ccc;">
-                    <a href=(href!(home))><strong>"Prefill Journal"</strong></a>
-                    if let Some(u) = &user {
-                        <a href=(href!(crate::journal::journal))>"Journal"</a>
-                        <span>(u.email.clone())</span>
-                        <form method="post" action=(href!(crate::auth::logout)) style="display:inline">
-                            <button type="submit">"Log out"</button>
-                        </form>
-                    } else {
-                        <a href=(href!(crate::auth::login_page))>"Log in"</a>
-                        <a href=(href!(crate::auth::register_page))>"Register"</a>
-                    }
-                </nav>
-                <main style="padding:1rem;">(slot)</main>
+                <a class="skip-link" href="#main">"Skip to content"</a>
+                <header class="site-header">
+                    <div class="wrap site-header__inner">
+                        <a class="brand" href=(href!(home)) aria-label="Prefill Journal home">
+                            <img class="brand__mark" src="/assets/logo.svg" width="38" height="38" alt="">
+                            <span class="brand__copy">
+                                <span class="brand__name">"PREFILL"</span>
+                                <span class="brand__sub">"JOURNAL"</span>
+                            </span>
+                        </a>
+                        <nav class="site-nav" aria-label="Main navigation">
+                            if let Some(u) = &user {
+                                <a class="nav-link" href=(href!(crate::journal::journal)) aria-current=(journal_active.then_some("page"))>"Journal"</a>
+                                <a class="nav-link" href=(href!(crate::journal::new_entry))>"Write"</a>
+                                <a class="nav-link" href=(href!(crate::settings::settings)) aria-current=(settings_active.then_some("page"))>"Settings"</a>
+                                <span class="user-chip" title=(u.email.clone())>(u.email.clone())</span>
+                                <form method="post" action=(href!(crate::auth::logout)) class="inline-form">
+                                    <button class="nav-button" type="submit">"Log out"</button>
+                                </form>
+                            } else {
+                                <a class="nav-link" href=(href!(crate::auth::login_page))>"Log in"</a>
+                                <a class="btn btn--small btn--primary" href=(href!(crate::auth::register_page))>"Create account"</a>
+                            }
+                        </nav>
+                    </div>
+                </header>
+                <main id="main" class="site-main">
+                    <div class="wrap">
+                        (slot)
+                    </div>
+                </main>
+                <footer class="site-footer">
+                    <div class="wrap site-footer__inner">
+                        <p>
+                            <span class="footer-squares" aria-hidden="true"><span></span><span></span><span></span></span>
+                            "Prefill Journal · AGPL-3.0"
+                        </p>
+                        <p>"Built with Rust, Topcoat and Tiptap."</p>
+                    </div>
+                </footer>
             </body>
         </html>
     })
 }
 
-#[page]
+#[page("/", with(Metadata::new().title("Prefill Journal — a quiet place to write")))]
 async fn home(cx: &Cx) -> Result<impl View> {
     let user = current_user(cx).await?;
+    let Some(user) = user else {
+        return Ok(view! {
+            <section class="hero-panel">
+                <div class="hero-copy">
+                    <span class="eyebrow">"AGPL-3.0 · open source"</span>
+                    <h1>"A quiet place to write."</h1>
+                    <p class="lede">"Prefill Journal is a rich-text journal that keeps the tools simple and the words yours. Write, search and revisit your days."</p>
+                    <div class="hero-actions">
+                        <a class="btn btn--primary" href=(href!(crate::auth::register_page))>"Start writing"</a>
+                        <a class="btn" href=(href!(crate::auth::login_page))>"I have an account"</a>
+                    </div>
+                    <ul class="hero-facts">
+                        <li>"Rich text"</li>
+                        <li>"Email verified"</li>
+                        <li>"Self-hostable"</li>
+                    </ul>
+                </div>
+                <div class="hero-art" aria-hidden="true">
+                    <div class="pixel-sun"></div>
+                    <div class="journal-preview">
+                        <div class="journal-preview__bar">
+                            <span class="journal-preview__dots"><span></span><span></span><span></span></span>
+                            <span class="journal-preview__label">"Field note // 001"</span>
+                        </div>
+                        <p class="journal-preview__title">"Today I walked"</p>
+                        <p class="journal-preview__date">"Dec 04, 2026"</p>
+                        <div class="journal-preview__line"></div>
+                        <div class="journal-preview__line"></div>
+                        <div class="journal-preview__line journal-preview__line--short"></div>
+                        <div class="journal-preview__footer">
+                            <span class="journal-preview__chip"></span>
+                            <span class="journal-preview__chip"></span>
+                            <span class="journal-preview__chip"></span>
+                        </div>
+                    </div>
+                </div>
+            </section>
+            <section class="feature-grid" aria-label="Why Prefill Journal">
+                <article class="feature-card">
+                    <h2>"Rich text, no noise"</h2>
+                    <p>"Headings, lists, quotes and code in a focused Tiptap editor. Your formatting stays out of the way."</p>
+                </article>
+                <article class="feature-card">
+                    <h2>"Private by default"</h2>
+                    <p>"Email verification and per-account ownership checks. Only you can open, edit or delete your entries."</p>
+                </article>
+                <article class="feature-card">
+                    <h2>"Yours to keep"</h2>
+                    <p>"Open source under AGPL-3.0, Postgres-ready and exportable. Run it on your own machine when you want."</p>
+                </article>
+            </section>
+        }.boxed());
+    };
+
+    let mut db = db(cx);
+    let mut entries = Entry::all()
+        .exec(&mut db)
+        .await?
+        .into_iter()
+        .filter(|entry| entry.user_id == user.id)
+        .collect::<Vec<_>>();
+    ui::newest_first(&mut entries);
+    let stats = ui::stats(&entries);
+    let recent = entries.iter().take(3).collect::<Vec<_>>();
+    let name = ui::display_name(&user.email);
+    let prompt = ui::writing_prompt();
+
     Ok(view! {
-        <h1>"Prefill Journal"</h1>
-        if let Some(u) = user {
-            <p>"Welcome, "(u.email)"."</p>
-            <p>"Your journal is coming soon."</p>
-        } else {
-            <p>"An open source, end-to-end encrypted journaling web app."</p>
-            <p>
-                <a href=(href!(crate::auth::login_page))>"Log in"</a>
-                " or "
-                <a href=(href!(crate::auth::register_page))>"create an account"</a>
-                "."
-            </p>
-        }
-    })
+        <section class="page-head">
+            <div class="page-head__copy">
+                <span class="eyebrow">"Your journal"</span>
+                <h1>(format!("Good to see you, {name}."))</h1>
+                <p>"A blank page is waiting whenever you are."</p>
+            </div>
+            <a class="btn btn--primary" href=(href!(crate::journal::new_entry))>"Write an entry"</a>
+        </section>
+        <div class="stat-grid" aria-label="Journal stats">
+            <div class="stat">
+                <span class="stat__value">(stats.entries.to_string())</span>
+                <span class="stat__label">"entries"</span>
+            </div>
+            <div class="stat">
+                <span class="stat__value">(stats.words.to_string())</span>
+                <span class="stat__label">"words"</span>
+            </div>
+            <div class="stat">
+                <span class="stat__value">(stats.days.to_string())</span>
+                <span class="stat__label">"days written"</span>
+            </div>
+        </div>
+        <div class="dashboard-grid">
+            <section class="panel">
+                <div class="page-head">
+                    <h2>"Recent entries"</h2>
+                    <a href=(href!(crate::journal::journal))>"See all"</a>
+                </div>
+                if recent.is_empty() {
+                    <div class="empty-state">
+                        <div class="empty-state__mark" aria-hidden="true"></div>
+                        <h2>"Your first page is blank"</h2>
+                        <p>"Start with a sentence, a list, or a thought you do not want to lose."</p>
+                        <a class="btn btn--primary" href=(href!(crate::journal::new_entry))>"Write your first entry"</a>
+                    </div>
+                } else {
+                    <ul class="recent-list">
+                        for entry in recent {
+                            <li>
+                                <a href=(format!("/journal/view?id={}", entry.id))>(entry.title.clone())</a>
+                                <time datetime=(ui::iso_date(entry.created_at))>(ui::entry_date(entry.created_at))</time>
+                            </li>
+                        }
+                    </ul>
+                }
+            </section>
+            <aside class="panel prompt-card">
+                <span class="eyebrow">"Today's prompt"</span>
+                <h2>"One line is enough"</h2>
+                <p>(prompt)</p>
+                <a class="btn" href=(href!(crate::journal::new_entry))>"Start writing"</a>
+            </aside>
+        </div>
+    }.boxed())
+}
+
+fn asset_response(bytes: &'static [u8], content_type: &'static str) -> Response {
+    let mut response = Response::new(Body::from(bytes));
+    let headers = response.headers_mut();
+    headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(content_type));
+    headers.insert(
+        header::CACHE_CONTROL,
+        HeaderValue::from_static("public, max-age=86400"),
+    );
+    response
+}
+
+#[route(GET "/assets/app.css")]
+pub async fn app_css(_cx: &Cx) -> Result<Response> {
+    Ok(asset_response(
+        include_bytes!("../assets/app.css"),
+        "text/css; charset=utf-8",
+    ))
+}
+
+#[route(GET "/assets/editor.js")]
+pub async fn editor_js(_cx: &Cx) -> Result<Response> {
+    Ok(asset_response(
+        include_bytes!("../assets/editor.js"),
+        "text/javascript; charset=utf-8",
+    ))
 }
 
 #[route(GET "/assets/tiptap.js")]
-pub async fn tiptap_js(
-    cx: &Cx,
-) -> Result<topcoat::router::response::Response<topcoat::router::Body>> {
-    let mut response = topcoat::router::response::Response::new(topcoat::router::Body::from(
-        include_str!("../assets/tiptap.js"),
-    ));
+pub async fn tiptap_js(_cx: &Cx) -> Result<Response> {
+    Ok(asset_response(
+        include_bytes!("../assets/tiptap.js"),
+        "text/javascript; charset=utf-8",
+    ))
+}
+
+#[route(GET "/assets/logo.svg")]
+pub async fn logo_svg(_cx: &Cx) -> Result<Response> {
+    Ok(asset_response(
+        include_bytes!("../assets/logo.svg"),
+        "image/svg+xml",
+    ))
+}
+
+#[route(GET "/assets/fonts/vt323.ttf")]
+pub async fn vt323_font(_cx: &Cx) -> Result<Response> {
+    Ok(asset_response(
+        include_bytes!("../assets/fonts/vt323.ttf"),
+        "font/ttf",
+    ))
+}
+
+#[route(GET "/assets/fonts/press-start-2p.ttf")]
+pub async fn press_start_2p_font(_cx: &Cx) -> Result<Response> {
+    Ok(asset_response(
+        include_bytes!("../assets/fonts/press-start-2p.ttf"),
+        "font/ttf",
+    ))
+}
+
+#[route(GET "/health")]
+pub async fn health(cx: &Cx) -> Result<Response> {
+    let mut db = db(cx);
+    User::all().limit(1).exec(&mut db).await?;
+    let mut response = Response::new(Body::from("ok"));
     response.headers_mut().insert(
         "content-type",
-        http::HeaderValue::from_static("text/javascript; charset=utf-8"),
+        HeaderValue::from_static("text/plain; charset=utf-8"),
     );
     Ok(response)
 }
 
-#[route(GET "/health")]
-pub async fn health(cx: &Cx) -> Result<topcoat::router::response::Response<topcoat::router::Body>> {
-    let mut db = db(cx);
-    User::all().limit(1).exec(&mut db).await?;
-    let mut response = topcoat::router::response::Response::new(topcoat::router::Body::from("ok"));
-    response.headers_mut().insert(
-        "content-type",
-        http::HeaderValue::from_static("text/plain; charset=utf-8"),
-    );
-    Ok(response)
+#[cfg(test)]
+mod tests {
+    use super::origin_authority;
+
+    #[test]
+    fn origin_authority_keeps_the_host_and_port() {
+        assert_eq!(
+            origin_authority("https://example.com:8443/path?q=1"),
+            Some("example.com:8443")
+        );
+        assert_eq!(origin_authority("http://127.0.0.1:3000"), Some("127.0.0.1:3000"));
+    }
+
+    #[test]
+    fn origin_authority_rejects_non_http_and_empty_hosts() {
+        assert_eq!(origin_authority("null"), None);
+        assert_eq!(origin_authority("file:///tmp/page.html"), None);
+        assert_eq!(origin_authority("https:///path"), None);
+    }
 }

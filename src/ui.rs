@@ -574,10 +574,11 @@ pub fn login_required<'a>(cx: &'a Cx) -> BoxView<'a> {
 pub fn entry_card<'a>(cx: &'a Cx, entry: &Entry, offset_minutes: i32) -> BoxView<'a> {
     let encrypted = entry.encrypted;
     let title = entry.title.clone();
+    let content_cipher = entry.content.clone();
     let content = if encrypted {
         String::new()
     } else {
-        sanitize_html(&entry.content)
+        sanitize_html(&content_cipher)
     };
     let empty = !encrypted && plain_text(&content).is_empty();
     let words = (!encrypted).then(|| word_count(&content));
@@ -627,7 +628,7 @@ pub fn entry_card<'a>(cx: &'a Cx, entry: &Entry, offset_minutes: i32) -> BoxView
             </h2>
             if encrypted {
                 <div class="entry-card__body">
-                    <div class="prose" data-cipher-content=(entry.content.clone())>
+                    <div class="prose" data-cipher-content=(content_cipher.clone())>
                         <p class="muted" data-encrypted-placeholder="">"Locked entry. Unlock your journal to read it."</p>
                     </div>
                 </div>

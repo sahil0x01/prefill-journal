@@ -47,7 +47,7 @@ struct SettingsQuery {
     error: Option<String>,
 }
 
-pub fn panel<'a>(cx: &'a Cx, user: &User, stats: ui::Stats) -> BoxView<'a> {
+pub fn panel<'a>(cx: &'a Cx, user: &'a User, stats: ui::Stats) -> BoxView<'a> {
     let name = ui::display_name(&user.email);
     let count_label = match stats.words {
         Some(words) => format!(
@@ -138,7 +138,7 @@ pub fn panel<'a>(cx: &'a Cx, user: &User, stats: ui::Stats) -> BoxView<'a> {
             <section class="settings-panel" role="tabpanel" data-settings-panel="data" hidden="">
                 <div class="panel__head">
                     <h2>"Data"</h2>
-                    <span class="mono muted">(count_label)</span>
+                    <span class="mono muted">(count_label.clone())</span>
                 </div>
                 <p class="small muted">"Exports are decrypted in this browser, then written straight to your downloads. Nothing leaves this device unencrypted."</p>
                 <div class="export-grid">
@@ -211,7 +211,7 @@ pub fn panel<'a>(cx: &'a Cx, user: &User, stats: ui::Stats) -> BoxView<'a> {
                     <dt>"Signed in as"</dt>
                     <dd>(name)</dd>
                     <dt>"Journal"</dt>
-                    <dd>(count_label)</dd>
+                    <dd>(count_label.clone())</dd>
                     <dt>"Days"</dt>
                     <dd>(format!("{} {}", stats.days, if stats.days == 1 { "day written" } else { "days written" }))</dd>
                 </dl>

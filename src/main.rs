@@ -724,7 +724,7 @@ async fn root(cx: &Cx, slot: Slot<'_>) -> Result<impl View> {
                                     </div>
                                     <button class="icon-button" type="button" data-settings-close="" aria-label="Close settings">(ui::icon("close"))</button>
                                 </div>
-                                (crate::settings::panel(user.as_ref().expect("app shell user"), settings_stats))
+                                (crate::settings::panel(cx, user.as_ref().expect("app shell user"), settings_stats))
                             </div>
                         </dialog>
                     }

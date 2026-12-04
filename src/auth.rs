@@ -395,7 +395,7 @@ pub async fn register_page(cx: &Cx) -> Result<impl View> {
                                     <input class="input input--icon" id="register-confirm" type="password" name="confirm_password" placeholder="Repeat your account password" autocomplete="new-password" minlength=(PASSWORD_MIN.to_string()) maxlength=(PASSWORD_MAX.to_string()) required="">
                                 </div>
                             </div>
-                            <div class="encryption-setup" data-encryption-setup>
+                            <div class="encryption-setup" data-encryption-setup="">
                                 <span class="eyebrow">"End-to-end encryption"</span>
                                 <p class="encryption-setup__copy">"Your entries are encrypted in this browser with a vault passphrase. The server only stores ciphertext. Choose a passphrase different from your account password, and keep it safe: it cannot be recovered."</p>
                                 <div class="field">

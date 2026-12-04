@@ -553,7 +553,7 @@ pub async fn new_entry(cx: &Cx) -> Result<impl View> {
     let error = editor_error(
         topcoat::router::query_params::<NewEntryQuery>(cx)
             .ok()
-            .and_then(|query| query.error)
+            .and_then(|query| query.error.clone())
             .as_deref(),
     );
     Ok(entry_editor(cx, None, None, "", "", true, error, offset_minutes).boxed())
@@ -920,8 +920,9 @@ pub async fn api_encrypt_legacy(cx: &Cx, Json(entries): Json<Vec<LegacyEntry>>) 
         return Err(bad_request("too many entries to encrypt at once").into());
     }
     for entry in &entries {
-        validate_encrypted_entry(&entry.title, &entry.content)
-            .ok_or_else(|| bad_request("malformed ciphertext").into())?;
+        if validate_encrypted_entry(&entry.title, &entry.content).is_some() {
+            return Err(bad_request("malformed ciphertext").into());
+        }
     }
 
     let mut db = db(cx);

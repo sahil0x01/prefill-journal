@@ -290,7 +290,7 @@ pub async fn journal(cx: &Cx) -> Result<impl View> {
                 <div class="feed-head">
                     <div>
                         <span class="eyebrow">(eyebrow)</span>
-                        <h1>(heading)</h1>
+                        <h1>(heading.clone())</h1>
                         <p class="muted">(count_label)</p>
                     </div>
                     <a class="btn btn--primary btn--small" href=(href!(crate::journal::new_entry))>(ui::icon("plus")) "New entry"</a>
@@ -371,7 +371,15 @@ pub async fn edit_entry(cx: &Cx) -> Result<impl View> {
     };
     let content = ui::sanitize_html(&entry.content);
 
-    Ok(entry_editor(cx, Some(entry.id), Some(entry.created_at), &entry.title, &content, "").boxed())
+    Ok(entry_editor(
+        cx,
+        Some(entry.id),
+        Some(entry.created_at),
+        &entry.title,
+        &content,
+        "",
+    )
+    .boxed())
 }
 
 #[route(POST "/journal/edit")]
@@ -423,11 +431,7 @@ pub async fn view_entry(cx: &Cx) -> Result<impl View> {
     let words = ui::word_count(&content);
     let created = query.created.is_some();
     let updated = query.updated.is_some();
-    let words_label = format!(
-        "{} {}",
-        words,
-        if words == 1 { "word" } else { "words" }
-    );
+    let words_label = format!("{} {}", words, if words == 1 { "word" } else { "words" });
     let delete_href = format!("/journal/delete?id={}", entry.id);
     let editor_content = Unescaped::new_unchecked(content.clone());
     let edit_href = format!("/journal/edit?id={}", entry.id);

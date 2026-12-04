@@ -45,8 +45,7 @@ const ISO_FORMAT: &[FormatItem<'static>] =
     format_description!("[year]-[month]-[day]T[hour]:[minute]:[second]Z");
 const MONTH_KEY_FORMAT: &[FormatItem<'static>] = format_description!("[year]-[month]");
 const MONTH_NAME_FORMAT: &[FormatItem<'static>] = format_description!("[month repr:long]");
-const MONTH_SHORT_FORMAT: &[FormatItem<'static>] =
-    format_description!("[month repr:short] [year]");
+const MONTH_SHORT_FORMAT: &[FormatItem<'static>] = format_description!("[month repr:short] [year]");
 
 const MONTH_NAMES: [&str; 12] = [
     "January",
@@ -405,20 +404,18 @@ pub fn icon(name: &str) -> Unescaped<String> {
     let glyph = match name {
         "pen" => r#"<path d="M4 20h4L19 9l-4-4L4 16v4Z"/><path d="m14 6 4 4"/>"#,
         "timeline" => r#"<path d="M4 6h16M4 12h16M4 18h10"/>"#,
-        "today" => {
-            r#"<rect x="3" y="5" width="18" height="16"/><path d="M3 9h18M8 3v4M16 3v4"/>"#
-        }
+        "today" => r#"<rect x="3" y="5" width="18" height="16"/><path d="M3 9h18M8 3v4M16 3v4"/>"#,
         "key" => r#"<circle cx="8" cy="9" r="3"/><path d="m10 11 8 8M15 16l2-2M18 19l2-2"/>"#,
         "search" => r#"<circle cx="11" cy="11" r="6"/><path d="m16 16 5 5"/>"#,
         "mail" => r#"<rect x="3" y="5" width="18" height="14"/><path d="m3 6 9 7 9-7"/>"#,
-        "lock" => r#"<rect x="4" y="10" width="16" height="11"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>"#,
+        "lock" => {
+            r#"<rect x="4" y="10" width="16" height="11"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>"#
+        }
         "logout" => r#"<path d="M10 4H4v16h6M14 8l4 4-4 4M8 12h10"/>"#,
         "arrow-left" => r#"<path d="M19 12H5M11 6l-6 6 6 6"/>"#,
         "arrow-right" => r#"<path d="M4 12h16M13 5l7 7-7 7"/>"#,
         "download" => r#"<path d="M12 3v12M7 10l5 5 5-5M4 20h16"/>"#,
-        "trash" => {
-            r#"<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/>"#
-        }
+        "trash" => r#"<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/>"#,
         "check" => r#"<path d="m4 12 5 5L20 6"/>"#,
         "alert" => r#"<path d="M12 3 2 21h20L12 3Z"/><path d="M12 9v5M12 17h.01"/>"#,
         "user" => r#"<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/>"#,
@@ -462,7 +459,7 @@ pub fn login_required<'a>(cx: &'a Cx) -> BoxView<'a> {
     .boxed()
 }
 
-pub fn entry_card<'a>(_cx: &'a Cx, entry: &Entry) -> BoxView<'a> {
+pub fn entry_card<'a>(cx: &'a Cx, entry: &Entry) -> BoxView<'a> {
     let title = entry.title.clone();
     let content = sanitize_html(&entry.content);
     let empty = plain_text(&content).is_empty();
@@ -476,9 +473,10 @@ pub fn entry_card<'a>(_cx: &'a Cx, entry: &Entry) -> BoxView<'a> {
     let edit_href = format!("/journal/edit?id={}", entry.id);
     let delete_href = format!("/journal/delete?id={}", entry.id);
     let entry_number = format!("Entry #{}", entry.id);
+    let entry_id = entry.id;
 
     view! {
-        <article class=(if today { "entry-card entry-card--today" } else { "entry-card" }) id=(format!("entry-{}", entry.id))>
+        <article class=(if today { "entry-card entry-card--today" } else { "entry-card" }) id=(format!("entry-{entry_id}"))>
             <header class="entry-card__head">
                 <div class="entry-card__meta">
                     if today {

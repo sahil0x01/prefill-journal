@@ -125,7 +125,7 @@ fn safe_token(token: &str) -> bool {
             .all(|character| character.is_ascii_alphanumeric() || character == '-')
 }
 
-fn auth_tabs<'a>(active: &str) -> BoxView<'a> {
+fn auth_tabs<'a>(cx: &'a Cx, active: &str) -> BoxView<'a> {
     let login_class = if active == "login" {
         "auth-tab auth-tab--active"
     } else {
@@ -209,7 +209,7 @@ pub async fn login_page(cx: &Cx) -> Result<impl View> {
         <div class="auth-layout">
             <div class="auth-stack">
                 <section class="auth-card">
-                    (auth_tabs("login"))
+                    (auth_tabs(cx, "login"))
                     <div class="auth-card__body">
                         <div class="auth-head">
                             <span class="eyebrow">"Welcome back"</span>
@@ -273,7 +273,7 @@ pub async fn register_page(cx: &Cx) -> Result<impl View> {
         <div class="auth-layout">
             <div class="auth-stack">
                 <section class="auth-card">
-                    (auth_tabs("register"))
+                    (auth_tabs(cx, "register"))
                     <div class="auth-card__body">
                         <div class="auth-head">
                             <span class="eyebrow">"New journal"</span>
@@ -466,7 +466,7 @@ pub async fn resend_page(cx: &Cx) -> Result<impl View> {
         <div class="auth-layout">
             <div class="auth-stack">
                 <section class="auth-card">
-                    (auth_tabs("recover"))
+                    (auth_tabs(cx, "recover"))
                     <div class="auth-card__body">
                         <div class="auth-head">
                             <span class="eyebrow">"Verification"</span>
@@ -538,7 +538,7 @@ pub async fn forgot_page(cx: &Cx) -> Result<impl View> {
         <div class="auth-layout">
             <div class="auth-stack">
                 <section class="auth-card">
-                    (auth_tabs("recover"))
+                    (auth_tabs(cx, "recover"))
                     <div class="auth-card__body">
                         <div class="auth-head">
                             <span class="eyebrow">"Recovery"</span>
@@ -626,7 +626,7 @@ pub async fn reset_page(cx: &Cx) -> Result<impl View> {
         <div class="auth-layout">
             <div class="auth-stack">
                 <section class="auth-card">
-                    (auth_tabs("recover"))
+                    (auth_tabs(cx, "recover"))
                     <div class="auth-card__body">
                         <div class="auth-head">
                             <span class="eyebrow">"Recovery"</span>

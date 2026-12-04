@@ -21,7 +21,7 @@ use topcoat::{
     mail::{FileTransport, Mailer, SmtpTransport},
     router::response::Response,
     session::{self, TokenHash},
-    view::{View, view},
+    view::{View, ViewExt, view},
 };
 
 pub fn app_url() -> String {
@@ -308,7 +308,7 @@ async fn security(cx: &Cx, body: Body, next: Next<'_>) -> Result<Response> {
     }
 
     if topcoat::router::request::method(cx) == http::Method::POST && !same_origin(cx) {
-        return Err(topcoat::router::error::forbidden("cross-origin request rejected").into());
+        return Err(topcoat::router::error::forbidden().into());
     }
 
     next.run(cx, body).await
@@ -559,7 +559,7 @@ fn asset_response(bytes: &'static [u8], content_type: &'static str) -> Response 
 }
 
 #[route(GET "/assets/app.css")]
-pub async fn app_css(_cx: &Cx) -> Result<Response> {
+pub async fn app_css(cx: &Cx) -> Result<Response> {
     Ok(asset_response(
         include_bytes!("../assets/app.css"),
         "text/css; charset=utf-8",
@@ -567,7 +567,7 @@ pub async fn app_css(_cx: &Cx) -> Result<Response> {
 }
 
 #[route(GET "/assets/editor.js")]
-pub async fn editor_js(_cx: &Cx) -> Result<Response> {
+pub async fn editor_js(cx: &Cx) -> Result<Response> {
     Ok(asset_response(
         include_bytes!("../assets/editor.js"),
         "text/javascript; charset=utf-8",
@@ -575,7 +575,7 @@ pub async fn editor_js(_cx: &Cx) -> Result<Response> {
 }
 
 #[route(GET "/assets/tiptap.js")]
-pub async fn tiptap_js(_cx: &Cx) -> Result<Response> {
+pub async fn tiptap_js(cx: &Cx) -> Result<Response> {
     Ok(asset_response(
         include_bytes!("../assets/tiptap.js"),
         "text/javascript; charset=utf-8",
@@ -583,7 +583,7 @@ pub async fn tiptap_js(_cx: &Cx) -> Result<Response> {
 }
 
 #[route(GET "/assets/logo.svg")]
-pub async fn logo_svg(_cx: &Cx) -> Result<Response> {
+pub async fn logo_svg(cx: &Cx) -> Result<Response> {
     Ok(asset_response(
         include_bytes!("../assets/logo.svg"),
         "image/svg+xml",
@@ -591,7 +591,7 @@ pub async fn logo_svg(_cx: &Cx) -> Result<Response> {
 }
 
 #[route(GET "/assets/fonts/vt323.ttf")]
-pub async fn vt323_font(_cx: &Cx) -> Result<Response> {
+pub async fn vt323_font(cx: &Cx) -> Result<Response> {
     Ok(asset_response(
         include_bytes!("../assets/fonts/vt323.ttf"),
         "font/ttf",
@@ -599,7 +599,7 @@ pub async fn vt323_font(_cx: &Cx) -> Result<Response> {
 }
 
 #[route(GET "/assets/fonts/press-start-2p.ttf")]
-pub async fn press_start_2p_font(_cx: &Cx) -> Result<Response> {
+pub async fn press_start_2p_font(cx: &Cx) -> Result<Response> {
     Ok(asset_response(
         include_bytes!("../assets/fonts/press-start-2p.ttf"),
         "font/ttf",

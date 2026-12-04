@@ -9,7 +9,7 @@ use topcoat::{
         error::{SeeOther, see_other},
         href, page, route,
     },
-    view::{View, ViewExt, view},
+    view::{BoxView, View, ViewExt, view},
 };
 
 use crate::{
@@ -125,7 +125,7 @@ fn safe_token(token: &str) -> bool {
             .all(|character| character.is_ascii_alphanumeric() || character == '-')
 }
 
-fn auth_aside(label: &str, quote: &str) -> impl View {
+fn auth_aside<'a>(cx: &'a Cx, label: &str, quote: &str) -> BoxView<'a> {
     let label = label.to_owned();
     let quote = quote.to_owned();
     view! {
@@ -138,6 +138,7 @@ fn auth_aside(label: &str, quote: &str) -> impl View {
             <p class="auth-aside__label">"A quiet place to write."</p>
         </aside>
     }
+    .boxed()
 }
 
 async fn send_verification_email(cx: &Cx, email: &str, token: &str) -> Result<()> {
@@ -177,7 +178,7 @@ pub async fn login_page(cx: &Cx) -> Result<impl View> {
         .as_ref()
         .and_then(|query| query.registered)
         .is_some();
-    let reset = query.as_ref().and_then(|query| query.reset).is_some();
+    let password_reset = query.as_ref().and_then(|query| query.reset).is_some();
     let error = match query.as_ref().and_then(|query| query.error.as_deref()) {
         Some("mail") => "Your account exists, but the verification email could not be sent. Try resending it from the link below.",
         Some(_) => "That email and password do not match a verified account.",
@@ -185,7 +186,7 @@ pub async fn login_page(cx: &Cx) -> Result<impl View> {
     };
     let notice = if registered {
         "Account created. Check your inbox to verify your email, then log in."
-    } else if reset {
+    } else if password_reset {
         "Password updated. Log in with your new password."
     } else {
         ""
@@ -354,7 +355,7 @@ pub async fn logout(cx: &Cx) -> Result<SeeOther> {
 pub async fn verify(cx: &Cx) -> Result<impl View> {
     let token = topcoat::router::query_params::<VerifyQuery>(cx)
         .ok()
-        .and_then(|query| query.token)
+        .and_then(|query| query.token.clone())
         .filter(|token| safe_token(token))
         .unwrap_or_default();
 

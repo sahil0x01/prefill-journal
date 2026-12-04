@@ -11,7 +11,7 @@ use topcoat::{
         response::{IntoResponse, Response},
         route,
     },
-    view::{View, ViewExt, view},
+    view::{BoxView, View, ViewExt, view},
 };
 
 use crate::{Entry, User, current_user, db, now, ui};
@@ -88,7 +88,7 @@ async fn owned_entry(cx: &Cx, user: &User, id: u64) -> Result<Option<Entry>> {
     Ok((entry.user_id == user.id).then_some(entry))
 }
 
-fn missing_entry_view(cx) -> impl View {
+fn missing_entry_view<'a>(cx: &'a Cx) -> BoxView<'a> {
     view! {
         <section class="status-card">
             <div class="status-card__mark status-card__mark--error" aria-hidden="true">"!"</div>
@@ -98,9 +98,16 @@ fn missing_entry_view(cx) -> impl View {
             <a class="btn btn--primary" href="/journal">"Back to your journal"</a>
         </section>
     }
+    .boxed()
 }
 
-fn entry_editor(cx, entry_id: Option<u64>, title: &str, content: &str, error: &str) -> impl View {
+fn entry_editor<'a>(
+    cx: &'a Cx,
+    entry_id: Option<u64>,
+    title: &str,
+    content: &str,
+    error: &str,
+) -> BoxView<'a> {
     let is_edit = entry_id.is_some();
     let title = title.to_owned();
     let content = content.to_owned();
@@ -171,10 +178,11 @@ fn entry_editor(cx, entry_id: Option<u64>, title: &str, content: &str, error: &s
                     <a class="btn" href=(back_href)>"Cancel"</a>
                 </div>
             </form>
-            <script src="/assets/tiptap.js" defer></script>
-            <script src="/assets/editor.js" defer></script>
+            <script src="/assets/tiptap.js" defer=""></script>
+            <script src="/assets/editor.js" defer=""></script>
         </section>
     }
+    .boxed()
 }
 
 #[page("/journal", with(Metadata::new().title("Journal — Prefill Journal")))]

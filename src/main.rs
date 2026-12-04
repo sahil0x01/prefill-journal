@@ -359,6 +359,8 @@ fn same_origin(cx: &Cx) -> bool {
     .theme_color("#3d6b4f")))]
 async fn root(cx: &Cx, slot: Slot<'_>) -> Result<impl View> {
     let user = current_user(cx).await?;
+    let signed_in = user.is_some();
+    let email = user.map(|user| user.email).unwrap_or_default();
     let path = topcoat::router::request::uri(cx).path().to_owned();
     let journal_active = path.starts_with("/journal") && path != "/journal/new";
     let settings_active = path.starts_with("/settings");
@@ -384,11 +386,11 @@ async fn root(cx: &Cx, slot: Slot<'_>) -> Result<impl View> {
                             </span>
                         </a>
                         <nav class="site-nav" aria-label="Main navigation">
-                            if let Some(u) = &user {
+                            if signed_in {
                                 <a class="nav-link" href=(href!(crate::journal::journal)) aria-current=(journal_active.then_some("page"))>"Journal"</a>
                                 <a class="nav-link" href=(href!(crate::journal::new_entry))>"Write"</a>
                                 <a class="nav-link" href=(href!(crate::settings::settings)) aria-current=(settings_active.then_some("page"))>"Settings"</a>
-                                <span class="user-chip" title=(u.email.clone())>(u.email.clone())</span>
+                                <span class="user-chip" title=(email.clone())>(email.clone())</span>
                                 <form method="post" action=(href!(crate::auth::logout)) class="inline-form">
                                     <button class="nav-button" type="submit">"Log out"</button>
                                 </form>

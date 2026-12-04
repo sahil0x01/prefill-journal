@@ -173,7 +173,6 @@
     }
 
     syncContent();
-    editor.commands.focus("end");
   }
 
   if (document.readyState === "loading") {

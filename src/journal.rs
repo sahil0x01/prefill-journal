@@ -331,8 +331,9 @@ pub async fn update(cx: &Cx, Form(form): Form<EditEntryForm>) -> Result<Response
     let mut entry = entry;
     let title = form.title.trim().to_owned();
     let content = ui::sanitize_html(&form.content);
+    let mut db = db(cx);
     toasty::update!(entry { title, content })
-        .exec(&mut db(cx))
+        .exec(&mut db)
         .await?;
 
     Ok(see_other(format!("/journal/view?id={}&updated=1", form.id)).into_response(cx)?)
@@ -438,7 +439,8 @@ pub async fn delete_entry(cx: &Cx, Form(form): Form<DeleteEntryForm>) -> Result<
         return Ok(see_other("/journal"));
     };
 
-    entry.delete().exec(&mut db(cx)).await?;
+    let mut db = db(cx);
+    entry.delete().exec(&mut db).await?;
     Ok(see_other("/journal?deleted=1"))
 }
 

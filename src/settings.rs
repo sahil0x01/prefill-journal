@@ -47,7 +47,7 @@ struct SettingsQuery {
     error: Option<String>,
 }
 
-pub fn panel<'a>(user: &User, stats: ui::Stats) -> BoxView<'a> {
+pub fn panel<'a>(cx: &'a Cx, user: &User, stats: ui::Stats) -> BoxView<'a> {
     let name = ui::display_name(&user.email);
     let count_label = match stats.words {
         Some(words) => format!(
@@ -286,7 +286,7 @@ pub async fn settings(cx: &Cx) -> Result<impl View> {
         .exec(&mut db)
         .await?;
     let stats = ui::stats_from_meta(&meta, offset_minutes);
-    let panel = panel(&user, stats);
+    let panel = panel(cx, &user, stats);
 
     Ok(view! {
         <header class="page-bar">
@@ -408,7 +408,7 @@ pub async fn api_vault(cx: &Cx) -> Result<Response> {
         "iv": user.vault_iv,
         "wrapped": user.vault_wrapped,
     }));
-    let mut response = response.into_response(cx);
+    let mut response = response.into_response(cx)?;
     response.headers_mut().insert(
         http::header::CACHE_CONTROL,
         http::header::HeaderValue::from_static("no-store"),
@@ -442,7 +442,7 @@ pub async fn api_vault_setup(cx: &Cx, Json(body): Json<VaultSetup>) -> Result<Re
     })
     .exec(&mut db)
     .await?;
-    Ok(Json(serde_json::json!({ "configured": true })).into_response(cx))
+    Ok(Json(serde_json::json!({ "configured": true })).into_response(cx)?)
 }
 
 #[route(POST "/api/vault/rewrap")]
@@ -474,5 +474,5 @@ pub async fn api_vault_rewrap(cx: &Cx, Json(body): Json<VaultSetup>) -> Result<R
     })
     .exec(&mut db)
     .await?;
-    Ok(Json(serde_json::json!({ "rewrapped": true })).into_response(cx))
+    Ok(Json(serde_json::json!({ "rewrapped": true })).into_response(cx)?)
 }

@@ -5,6 +5,7 @@ use time::{Date, Month, OffsetDateTime, UtcOffset};
 use time::format_description::FormatItem;
 use time::macros::format_description;
 use topcoat::context::Cx;
+use topcoat::cookie::Cookies;
 use topcoat::view::{BoxView, Unescaped, ViewExt, view};
 
 use crate::{Entry, now};
@@ -591,9 +592,9 @@ pub fn entry_card<'a>(cx: &'a Cx, entry: &Entry, offset_minutes: i32) -> BoxView
     let entry_number = format!("Entry #{}", entry.id);
     let entry_id = entry.id;
     let title_placeholder = if encrypted {
-        "Encrypted entry"
+        "Encrypted entry".to_owned()
     } else {
-        title.as_str()
+        title.clone()
     };
 
     view! {
@@ -618,9 +619,9 @@ pub fn entry_card<'a>(cx: &'a Cx, entry: &Entry, offset_minutes: i32) -> BoxView
             <h2 class="entry-card__title">
                 <a href=(view_href.clone())>
                     if encrypted {
-                        <span data-cipher-title=(title.clone())>(title_placeholder)</span>
+                        <span data-cipher-title=(title.clone())>(title_placeholder.clone())</span>
                     } else {
-                        (title_placeholder)
+                        (title_placeholder.clone())
                     }
                 </a>
             </h2>

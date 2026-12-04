@@ -42,7 +42,7 @@ async fn main() {
     let database_url =
         std::env::var("DATABASE_URL").unwrap_or_else(|_| "sqlite:prefill.db".to_string());
 
-    let db = Db::builder()
+    let mut db = Db::builder()
         .models(toasty::models!(crate::*))
         .connect(&database_url)
         .await

@@ -178,7 +178,7 @@ async fn deliver(cx: &Cx, mail: Mail, label: &str) -> Result<()> {
     let mut last_error = None;
     for attempt in 1..=3 {
         match send(cx, mail.clone()).await {
-            Ok(()) => return Ok(()),
+            Ok(_receipt) => return Ok(()),
             Err(error) => {
                 // Never log the recipient address or message body: they contain
                 // personal data and single-use tokens.
@@ -402,14 +402,14 @@ pub async fn register_page(cx: &Cx) -> Result<impl View> {
                                     <label class="field__label" for="vault-passphrase">"Vault passphrase"</label>
                                     <div class="input-wrap">
                                         (ui::icon("key"))
-                                        <input class="input input--icon" id="vault-passphrase" type="password" name="vault_passphrase" placeholder="At least 8 characters" autocomplete="new-password" minlength="8" maxlength="256" required="">
+                                        <input class="input input--icon" id="vault-passphrase" type="password" name="vault_passphrase" placeholder="At least 8 characters" autocomplete="new-password" minlength=(8.to_string()) maxlength=(256.to_string()) required="">
                                     </div>
                                 </div>
                                 <div class="field">
                                     <label class="field__label" for="vault-confirm">"Confirm vault passphrase"</label>
                                     <div class="input-wrap">
                                         (ui::icon("key"))
-                                        <input class="input input--icon" id="vault-confirm" type="password" name="vault_confirm" placeholder="Repeat your vault passphrase" autocomplete="new-password" minlength="8" maxlength="256" required="">
+                                        <input class="input input--icon" id="vault-confirm" type="password" name="vault_confirm" placeholder="Repeat your vault passphrase" autocomplete="new-password" minlength=(8.to_string()) maxlength=(256.to_string()) required="">
                                     </div>
                                 </div>
                                 <p class="field__hint">"PBKDF2-SHA256 · AES-256-GCM · the passphrase never reaches the server"</p>

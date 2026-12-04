@@ -275,13 +275,13 @@ pub async fn new_entry(cx: &Cx) -> Result<impl View> {
 #[route(POST "/journal")]
 pub async fn create(cx: &Cx, Form(form): Form<NewEntryForm>) -> Result<Response> {
     let Some(user) = current_user(cx).await? else {
-        return Ok(see_other("/login").into_response(cx)?);
+        return see_other("/login").into_response(cx);
     };
 
     if let Some(error) = validate_entry(&form.title, &form.content) {
         let content = ui::sanitize_html(&form.content);
         let view = entry_editor(cx, None, &form.title, &content, error);
-        return Ok(view.first().await?.into_response(cx)?);
+        return view.first().await?.into_response(cx);
     }
 
     let title = form.title.trim().to_owned();
@@ -296,7 +296,7 @@ pub async fn create(cx: &Cx, Form(form): Form<NewEntryForm>) -> Result<Response>
     .exec(&mut db)
     .await?;
 
-    Ok(see_other(format!("/journal/view?id={}&created=1", entry.id)).into_response(cx)?)
+    see_other(format!("/journal/view?id={}&created=1", entry.id)).into_response(cx)
 }
 
 #[page("/journal/edit", with(Metadata::new().title("Edit entry — Prefill Journal")))]
@@ -316,17 +316,17 @@ pub async fn edit_entry(cx: &Cx) -> Result<impl View> {
 #[route(POST "/journal/edit")]
 pub async fn update(cx: &Cx, Form(form): Form<EditEntryForm>) -> Result<Response> {
     let Some(user) = current_user(cx).await? else {
-        return Ok(see_other("/login").into_response(cx)?);
+        return see_other("/login").into_response(cx);
     };
 
     let Some(entry) = owned_entry(cx, &user, form.id).await? else {
-        return Ok(see_other("/journal").into_response(cx)?);
+        return see_other("/journal").into_response(cx);
     };
 
     if let Some(error) = validate_entry(&form.title, &form.content) {
         let content = ui::sanitize_html(&form.content);
         let view = entry_editor(cx, Some(entry.id), &form.title, &content, error);
-        return Ok(view.first().await?.into_response(cx)?);
+        return view.first().await?.into_response(cx);
     }
 
     let mut entry = entry;
@@ -337,7 +337,7 @@ pub async fn update(cx: &Cx, Form(form): Form<EditEntryForm>) -> Result<Response
         .exec(&mut db)
         .await?;
 
-    Ok(see_other(format!("/journal/view?id={}&updated=1", form.id)).into_response(cx)?)
+    see_other(format!("/journal/view?id={}&updated=1", form.id)).into_response(cx)
 }
 
 #[page("/journal/view", with(Metadata::new().title("Entry — Prefill Journal")))]
@@ -463,7 +463,7 @@ struct ExportDocument {
 #[route(GET "/journal/export")]
 pub async fn export(cx: &Cx) -> Result<Response> {
     let Some(user) = current_user(cx).await? else {
-        return Ok(see_other("/login").into_response(cx)?);
+        return see_other("/login").into_response(cx);
     };
 
     let mut db = db(cx);

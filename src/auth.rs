@@ -361,11 +361,10 @@ pub async fn verify(cx: &Cx) -> Result<impl View> {
     if !token.is_empty() {
         let mut db = db(cx);
         let user = User::filter(User::fields().verification_token().eq(Some(token.clone())))
-        .first()
-        .exec(&mut db)
-        .await?;
-        if let Some(mut user) = user
-        {
+            .first()
+            .exec(&mut db)
+            .await?;
+        if let Some(mut user) = user {
             let verified = true;
             let verification_token: Option<String> = None;
             toasty::update!(user {
@@ -459,8 +458,7 @@ pub async fn resend_verification(cx: &Cx, Form(form): Form<ResendForm>) -> Resul
         .first()
         .exec(&mut db)
         .await?;
-    if let Some(mut user) = user.filter(|user| !user.verified)
-    {
+    if let Some(mut user) = user.filter(|user| !user.verified) {
         let token = new_token();
         let verification_token = Some(token.clone());
         toasty::update!(user { verification_token })
@@ -615,8 +613,7 @@ pub async fn reset(cx: &Cx, Form(form): Form<ResetForm>) -> Result<SeeOther> {
         .first()
         .exec(&mut db)
         .await?;
-    if let Some(mut user) = user
-    {
+    if let Some(mut user) = user {
         if user.reset_expires > now() {
             let password_hash = hash_password(&form.password);
             let reset_token: Option<String> = None;

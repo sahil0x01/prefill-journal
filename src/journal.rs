@@ -174,7 +174,7 @@ fn entry_editor<'a>(
                             <button class="tool" type="button" data-editor-command="undo" title="Undo" aria-label="Undo">"U"</button>
                             <button class="tool" type="button" data-editor-command="redo" title="Redo" aria-label="Redo">"R"</button>
                         </div>
-                        <div id="editor" class="editor-content" data-content=(content.clone()) data-placeholder="Start writing…">(editor_html)</div>
+                        <div id="editor" class="editor-content prose" data-content=(content.clone()) data-placeholder="Start writing…">(editor_html)</div>
                         <input type="hidden" name="content" id="content-input" value=(content)>
                         <div class="editor-card__foot">
                             <span class="mono muted">"Rich text · Tiptap"</span>

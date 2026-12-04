@@ -3037,9 +3037,6 @@ dialog.modal--settings {
 .pref-card:hover,
 .pref-card--active {
   border-color: var(--primary);
-}
-
-.pref-card--active {
   box-shadow: 3px 3px 0 var(--primary-container);
 }
 

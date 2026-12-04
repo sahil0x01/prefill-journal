@@ -746,7 +746,7 @@ img {
 .stat__label {
   color: var(--ink-soft);
   font-family: var(--font-mono);
-  font-size: 0.68rem;
+  font-size: 0.7rem;
   font-weight: 500;
   letter-spacing: 0.06em;
   line-height: 1.6;
@@ -796,7 +796,11 @@ img {
 .prompt-card {
   position: relative;
   color: var(--paper-raised);
-  background: var(--ink);
+  background-color: var(--ink);
+  background-image:
+    linear-gradient(rgba(255, 250, 240, 0.055) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 250, 240, 0.055) 1px, transparent 1px);
+  background-size: 24px 24px;
   border: 2px solid var(--ink);
   box-shadow: var(--shadow);
 }
@@ -959,7 +963,13 @@ img {
   height: 64px;
   margin: 0 auto 1.2rem;
   border: 3px solid var(--ink);
-  background: var(--paper-raised);
+  background-color: var(--paper-raised);
+  background-image:
+    linear-gradient(var(--accent), var(--accent)),
+    linear-gradient(var(--accent), var(--accent));
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: 8px 32px, 32px 8px;
   box-shadow: var(--shadow-sm);
 }
 
@@ -1067,6 +1077,11 @@ img {
 .prose ol {
   margin: 0 0 1.1rem;
   padding-left: 1.7rem;
+}
+
+.prose ul,
+.editor-content ul {
+  list-style-type: square;
 }
 
 .prose li {
@@ -1427,9 +1442,18 @@ textarea::placeholder {
   gap: 2rem;
   padding: 2rem;
   border: 3px solid var(--ink);
-  background: var(--ink);
+  background-color: var(--ink);
+  background-image:
+    linear-gradient(rgba(255, 250, 240, 0.055) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 250, 240, 0.055) 1px, transparent 1px);
+  background-size: 24px 24px;
   box-shadow: var(--shadow-lg);
   color: var(--paper-deep);
+}
+
+.auth-aside :focus-visible,
+.prompt-card :focus-visible {
+  outline-color: var(--accent-bright);
 }
 
 .auth-aside__logo {

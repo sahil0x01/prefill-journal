@@ -596,10 +596,9 @@ pub async fn app_css(cx: &Cx) -> Result<Response> {
         include_bytes!("../assets/app.css"),
         "text/css; charset=utf-8",
     );
-    response.headers_mut().insert(
-        header::CACHE_CONTROL,
-        HeaderValue::from_static("no-cache"),
-    );
+    response
+        .headers_mut()
+        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
     Ok(response)
 }
 

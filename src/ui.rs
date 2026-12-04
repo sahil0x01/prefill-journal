@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::LazyLock;
 
-use time::{OffsetDateTime, UtcOffset};
+use time::{Date, Month, OffsetDateTime, UtcOffset};
 use time::format_description::FormatItem;
 use time::macros::format_description;
 use topcoat::context::Cx;
@@ -237,6 +237,53 @@ pub fn local_day_index(created_at: i64, offset_minutes: i32) -> i64 {
     (created_at + i64::from(offset_minutes) * 60).div_euclid(86_400)
 }
 
+pub fn local_day_start(day_index: i64, offset_minutes: i32) -> i64 {
+    day_index * 86_400 - i64::from(offset_minutes) * 60
+}
+
+pub fn last_days_start(days: i64, offset_minutes: i32) -> i64 {
+    local_day_start(
+        local_day_index(now(), offset_minutes) - (days - 1).max(0),
+        offset_minutes,
+    )
+}
+
+pub fn current_week_start(offset_minutes: i32) -> i64 {
+    let Some(date) = local_datetime(now(), offset_minutes) else {
+        return local_day_start(local_day_index(now(), offset_minutes), offset_minutes);
+    };
+    let weekday = i64::from(date.weekday().number_days_from_monday());
+    local_day_start(
+        local_day_index(now(), offset_minutes) - weekday,
+        offset_minutes,
+    )
+}
+
+pub fn month_bounds(key: &str, offset_minutes: i32) -> Option<(i64, i64)> {
+    let (year, month) = key.split_once('-')?;
+    let year = year.parse::<i32>().ok()?;
+    let month = Month::try_from(month.parse::<u8>().ok()?).ok()?;
+    let offset = UtcOffset::from_whole_seconds(offset_minutes * 60).ok()?;
+    let start = Date::from_calendar_date(year, month, 1)
+        .ok()?
+        .with_hms(0, 0, 0)
+        .ok()?
+        .assume_offset(offset)
+        .unix_timestamp();
+    let (next_year, next_month) = if month == Month::December {
+        (year + 1, Month::January)
+    } else {
+        (year, Month::try_from(u8::from(month) + 1).ok()?)
+    };
+    let end = Date::from_calendar_date(next_year, next_month, 1)
+        .ok()?
+        .with_hms(0, 0, 0)
+        .ok()?
+        .assume_offset(offset)
+        .unix_timestamp();
+    Some((start, end))
+}
+
 fn tz_label(offset_minutes: i32) -> String {
     if offset_minutes == 0 {
         return "UTC".to_owned();
@@ -365,10 +412,17 @@ pub fn month_title(key: &str) -> String {
 
 /// Newest first, with one bucket per calendar month that has entries.
 pub fn month_buckets(entries: &[Entry], offset_minutes: i32) -> Vec<MonthBucket> {
+    month_buckets_from_dates(entries.iter().map(|entry| entry.created_at), offset_minutes)
+}
+
+pub fn month_buckets_from_dates(
+    dates: impl IntoIterator<Item = i64>,
+    offset_minutes: i32,
+) -> Vec<MonthBucket> {
     let mut buckets: BTreeMap<String, MonthBucket> = BTreeMap::new();
 
-    for entry in entries {
-        let Some(date) = local_datetime(entry.created_at, offset_minutes) else {
+    for created_at in dates {
+        let Some(date) = local_datetime(created_at, offset_minutes) else {
             continue;
         };
         let key = date
@@ -395,15 +449,19 @@ pub fn month_buckets(entries: &[Entry], offset_minutes: i32) -> Vec<MonthBucket>
     buckets
 }
 
-pub fn month_groups(entries: &[Entry], offset_minutes: i32) -> Vec<(i32, Vec<MonthBucket>)> {
+pub fn month_groups_from_buckets(buckets: Vec<MonthBucket>) -> Vec<(i32, Vec<MonthBucket>)> {
     let mut groups: Vec<(i32, Vec<MonthBucket>)> = Vec::new();
-    for bucket in month_buckets(entries, offset_minutes) {
+    for bucket in buckets {
         match groups.last_mut() {
             Some((year, months)) if *year == bucket.year => months.push(bucket),
             _ => groups.push((bucket.year, vec![bucket])),
         }
     }
     groups
+}
+
+pub fn month_groups(entries: &[Entry], offset_minutes: i32) -> Vec<(i32, Vec<MonthBucket>)> {
+    month_groups_from_buckets(month_buckets(entries, offset_minutes))
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -431,6 +489,21 @@ pub fn stats(entries: &[Entry], offset_minutes: i32) -> Stats {
     Stats {
         entries: entries.len(),
         words,
+        days: days.len(),
+    }
+}
+
+/// Stats from `(created_at, encrypted)` metadata, without loading content.
+pub fn stats_from_meta(meta: &[(i64, bool)], offset_minutes: i32) -> Stats {
+    let mut days = BTreeSet::new();
+    let mut encrypted = false;
+    for (created_at, is_encrypted) in meta {
+        days.insert(local_day_index(*created_at, offset_minutes));
+        encrypted |= *is_encrypted;
+    }
+    Stats {
+        entries: meta.len(),
+        words: if encrypted { None } else { Some(0) },
         days: days.len(),
     }
 }

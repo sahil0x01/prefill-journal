@@ -516,6 +516,9 @@
         submitting = false;
         form.removeAttribute("aria-busy");
         editor.setEditable(true);
+        if (titleInput) {
+          titleInput.disabled = false;
+        }
         if (saveButton) {
           saveButton.disabled = false;
           saveButton.textContent = saveLabel;
@@ -573,6 +576,9 @@
         saveButton.textContent = "Encrypting…";
       }
       editor.setEditable(false);
+      if (titleInput) {
+        titleInput.disabled = true;
+      }
 
       var encryptionFx = null;
       try {

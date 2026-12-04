@@ -935,6 +935,7 @@ img {
 
 .entry-detail {
   max-width: 800px;
+  margin-inline: auto;
   padding: clamp(1.5rem, 5vw, 3.5rem);
   border: 3px solid var(--ink);
   background: var(--paper-raised);
@@ -1080,6 +1081,7 @@ img {
 
 .editor-page {
   max-width: 920px;
+  margin-inline: auto;
 }
 
 .editor-form {

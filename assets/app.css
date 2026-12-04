@@ -1,6 +1,6 @@
 /* ==========================================================================
    Prefill Journal — dark pixel system
-   Display: Alatsi · Body: Instrument Sans · Data: Spline Sans Mono
+   Display: Alatsi, body: Instrument Sans, data: Spline Sans Mono
    Self-hosted OFL fonts. Zero radius. Notched corners. Hard offset shadows.
    Yellow accent.
    ========================================================================== */
@@ -2697,8 +2697,7 @@ input[type="search"]::-webkit-search-cancel-button {
   }
 
   .auth-tabs .auth-tab {
-    font-size: 8.5px;
-    letter-spacing: 0.2px;
+    font-size: 10px;
   }
 
   .hero__title {

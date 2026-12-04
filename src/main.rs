@@ -27,7 +27,7 @@ use topcoat::{
 
 /// Bump when any file in `assets/` changes. Asset URLs are content-versioned
 /// and served with a long immutable cache lifetime.
-pub const ASSET_VERSION: &str = "6";
+pub const ASSET_VERSION: &str = "7";
 
 pub fn app_url() -> String {
     std::env::var("APP_URL").unwrap_or_else(|_| "http://127.0.0.1:3000".to_string())
@@ -545,7 +545,7 @@ pub(crate) async fn current_user(cx: &Cx) -> Result<Option<User>> {
 
 const CONTENT_SECURITY_POLICY: &str = "default-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; img-src 'self' data:; font-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'";
 
-const APP_CSS_HREF: &str = "/assets/app.css?v=6";
+const APP_CSS_HREF: &str = "/assets/app.css?v=7";
 
 const SECURITY_HEADERS: [(&str, &str); 7] = [
     ("content-security-policy", CONTENT_SECURITY_POLICY),
@@ -772,7 +772,7 @@ async fn root(cx: &Cx, slot: Slot<'_>) -> Result<impl View> {
                                         <span class="rail-user__email" title=(email.clone())>(email)</span>
                                     </span>
                                 </div>
-                                <span class="rail__license">"Open source · AGPL-3.0"</span>
+                                <span class="rail__license">"Open source, AGPL-3.0"</span>
                             </div>
                         </aside>
                         <div class="workspace">
@@ -792,10 +792,7 @@ async fn root(cx: &Cx, slot: Slot<'_>) -> Result<impl View> {
                         <dialog class="modal modal--settings" id="settings-dialog" data-settings-dialog="" aria-labelledby="settings-dialog-title">
                             <div class="modal__panel modal__panel--settings">
                                 <div class="modal__head">
-                                    <div>
-                                        <span class="eyebrow">"Account"</span>
-                                        <h2 id="settings-dialog-title">"Settings"</h2>
-                                    </div>
+                                    <h2 id="settings-dialog-title">"Settings"</h2>
                                     <button class="icon-button" type="button" data-settings-close="" aria-label="Close settings">(ui::icon("close"))</button>
                                 </div>
                                 (crate::settings::panel(cx, user.as_ref().expect("app shell user"), settings_stats))
@@ -805,10 +802,7 @@ async fn root(cx: &Cx, slot: Slot<'_>) -> Result<impl View> {
                     <dialog class="modal modal--vault" id="vault-dialog" data-vault-dialog="" aria-labelledby="vault-dialog-title">
                         <div class="modal__panel">
                             <div class="modal__head">
-                                <div>
-                                    <span class="eyebrow">"End-to-end encrypted"</span>
-                                    <h2 id="vault-dialog-title" data-vault-title="">"Unlock your journal"</h2>
-                                </div>
+                                <h2 id="vault-dialog-title" data-vault-title="">"Unlock your journal"</h2>
                             </div>
                             <p class="muted" data-vault-copy="">"Your entries are ciphertext on the server. Enter your vault passphrase to derive the key in this browser."</p>
                             <p class="flash flash--error" data-vault-error="" hidden=""></p>
@@ -833,7 +827,7 @@ async fn root(cx: &Cx, slot: Slot<'_>) -> Result<impl View> {
                                 <button class="btn btn--primary btn--block" type="submit">"Set up encryption"</button>
                             </form>
                             <div class="modal__foot">
-                                <span class="mono muted">"AES-256-GCM · PBKDF2-SHA256"</span>
+                                <span class="mono muted">"AES-256-GCM and PBKDF2-SHA256"</span>
                                 <form method="post" action=(href!(crate::auth::logout))>
                                     <button class="btn btn--ghost btn--small" type="submit">"Sign out"</button>
                                 </form>
@@ -851,7 +845,7 @@ async fn root(cx: &Cx, slot: Slot<'_>) -> Result<impl View> {
                                 </span>
                             </a>
                             <nav class="guest-nav" aria-label="Main navigation">
-                                <span class="status-pill status-pill--wide"><span class="dot"></span>"Open source · AGPL-3.0"</span>
+                                <span class="status-pill status-pill--wide"><span class="dot"></span>"Open source, AGPL-3.0"</span>
                                 if signed_in {
                                     <a class="btn btn--small" href=(href!(crate::journal::journal))>"Open journal"</a>
                                 } else {
@@ -862,8 +856,8 @@ async fn root(cx: &Cx, slot: Slot<'_>) -> Result<impl View> {
                         </header>
                         <main id="main" class="guest-main">(slot)</main>
                         <footer class="guest-footer">
-                            <span>"Prefill Journal · AGPL-3.0"</span>
-                            <span>"Rust · Topcoat · Tiptap"</span>
+                            <span>"Prefill Journal, AGPL-3.0"</span>
+                            <span>"Rust, Topcoat and Tiptap"</span>
                         </footer>
                     </div>
                 }
@@ -879,8 +873,8 @@ async fn home(cx: &Cx) -> Result<impl View> {
         return Ok(view! {
             <section class="hero">
                 <div class="hero__copy">
-                    <span class="eyebrow">"Open source · AGPL-3.0"</span>
-                    <h1 class="hero__title">"A quiet place to " <span class="hero__accent">"write"</span>"."</h1>
+                    <span class="eyebrow">"Open source, AGPL-3.0"</span>
+                    <h1 class="hero__title">"A quiet place to write."</h1>
                     <p class="lede">"Prefill Journal is a rich-text journal that keeps the tools simple and the words yours. Write, search and revisit your days."</p>
                     <div class="hero__actions">
                         <a class="btn btn--primary" href=(href!(crate::auth::register_page))>"Start writing" (ui::icon("arrow-right"))</a>
@@ -916,17 +910,14 @@ async fn home(cx: &Cx) -> Result<impl View> {
             </section>
             <section class="feature-grid" aria-label="Why Prefill Journal">
                 <article class="feature-card">
-                    <span class="eyebrow">"01 · Capture"</span>
                     <h2>"Rich text, no noise"</h2>
                     <p>"Headings, lists, quotes and code in a focused Tiptap editor. Your formatting stays out of the way."</p>
                 </article>
                 <article class="feature-card">
-                    <span class="eyebrow">"02 · Encrypt"</span>
                     <h2>"End-to-end encrypted"</h2>
                     <p>"Entries are encrypted with AES-256-GCM in your browser using a vault passphrase the server never sees. Ownership checks still gate every route."</p>
                 </article>
                 <article class="feature-card">
-                    <span class="eyebrow">"03 · Keep"</span>
                     <h2>"Yours to keep"</h2>
                     <p>"Open source under AGPL-3.0, Postgres-ready and exportable. Run it on your own machine when you want."</p>
                 </article>

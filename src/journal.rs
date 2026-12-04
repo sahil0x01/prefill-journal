@@ -313,7 +313,7 @@ fn entry_editor<'a>(cx: &'a Cx, draft: EditorDraft<'_>) -> BoxView<'a> {
                     <input type="hidden" name="encrypted" value="1">
                     <section class="editor-card">
                         <div class="editor-card__head">
-                            <span class="eyebrow">(if is_edit { "Daily log · editing" } else { "Daily log" })</span>
+                            <span class="eyebrow">(if is_edit { "Editing entry" } else { "New entry" })</span>
                             <span class="mono muted" id="editor-words" data-word-count="">
                                 if let Some(words) = words {
                                     (format!("{words} words"))
@@ -353,8 +353,8 @@ fn entry_editor<'a>(cx: &'a Cx, draft: EditorDraft<'_>) -> BoxView<'a> {
                         </div>
                         <input type="hidden" name="content" id="content-input" value="">
                         <div class="editor-card__foot">
-                            <span class="mono muted">"AES-256-GCM · encrypted in this browser"</span>
-                            <span class="mono muted">"Ctrl+B bold · Ctrl+I italic"</span>
+                            <span class="mono muted">"AES-256-GCM, encrypted in this browser"</span>
+                            <span class="mono muted">"Bold Ctrl+B, italic Ctrl+I"</span>
                         </div>
                     </section>
                     <noscript>
@@ -428,7 +428,7 @@ pub async fn journal(cx: &Cx) -> Result<impl View> {
 
     let count_label = if stats.words.is_some() {
         format!(
-            "{} {} · {} words",
+            "{} {}, {} words",
             filtered_total,
             if filtered_total == 1 {
                 "entry"
@@ -439,7 +439,7 @@ pub async fn journal(cx: &Cx) -> Result<impl View> {
         )
     } else {
         format!(
-            "{} {} · encrypted",
+            "{} {}, encrypted",
             filtered_total,
             if filtered_total == 1 {
                 "entry"
@@ -751,7 +751,7 @@ pub async fn view_entry(cx: &Cx) -> Result<impl View> {
                     <div class="entry-full__meta">
                         <span class="mono muted">(entry_number)</span>
                         <span class="mono muted">
-                            (format!("{} · ", ui::entry_time(entry.created_at, offset_minutes)))
+                            (format!("{}, ", ui::entry_time(entry.created_at, offset_minutes)))
                             if let Some(words) = words {
                                 (format!("{words} {}", if words == 1 { "word" } else { "words" }))
                             } else {

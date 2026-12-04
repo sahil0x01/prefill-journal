@@ -52,7 +52,7 @@ pub fn panel<'a>(cx: &'a Cx, user: &User, stats: ui::Stats) -> BoxView<'a> {
     let email = user.email.clone();
     let count_label = match stats.words {
         Some(words) => format!(
-            "{} {} · {words} words",
+            "{} {}, {words} words",
             stats.entries,
             if stats.entries == 1 {
                 "entry"
@@ -61,7 +61,7 @@ pub fn panel<'a>(cx: &'a Cx, user: &User, stats: ui::Stats) -> BoxView<'a> {
             }
         ),
         None => format!(
-            "{} {} · encrypted",
+            "{} {}, encrypted",
             stats.entries,
             if stats.entries == 1 {
                 "entry"
@@ -102,17 +102,17 @@ pub fn panel<'a>(cx: &'a Cx, user: &User, stats: ui::Stats) -> BoxView<'a> {
                         <button class="pref-card pref-card--active" type="button" data-pref-theme="midnight">
                             <span class="pref-swatch pref-swatch--midnight" aria-hidden="true"></span>
                             <span>"Midnight"</span>
-                            <span class="pref-card__hint">"charcoal + yellow"</span>
+                            <span class="pref-card__hint">"Charcoal and yellow"</span>
                         </button>
                         <button class="pref-card" type="button" data-pref-theme="paper">
                             <span class="pref-swatch pref-swatch--paper" aria-hidden="true"></span>
                             <span>"Paper"</span>
-                            <span class="pref-card__hint">"warm light"</span>
+                            <span class="pref-card__hint">"Warm light"</span>
                         </button>
                         <button class="pref-card" type="button" data-pref-theme="contrast">
                             <span class="pref-swatch pref-swatch--contrast" aria-hidden="true"></span>
                             <span>"High contrast"</span>
-                            <span class="pref-card__hint">"black + yellow"</span>
+                            <span class="pref-card__hint">"Black and yellow"</span>
                         </button>
                     </div>
                 </div>

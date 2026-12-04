@@ -270,7 +270,7 @@
 
     pendingSearch = null;
     if (ui.heading) {
-      ui.heading.textContent = 'Search · "' + query + '"';
+      ui.heading.textContent = 'Search results for "' + query + '"';
     }
     var needle = query.toLowerCase();
     var matches = entries.filter(function (entry) {

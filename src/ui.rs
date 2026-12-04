@@ -36,7 +36,7 @@ static ALLOWED_TAGS: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
 const DATE_FORMAT: &[FormatItem<'static>] =
     format_description!("[month repr:short] [day padding:none], [year]");
 const DAY_LINE_FORMAT: &[FormatItem<'static>] =
-    format_description!("[month repr:short] [day padding:none], [year] · [weekday repr:long]");
+    format_description!("[weekday repr:long], [month repr:short] [day padding:none], [year]");
 const TODAY_LINE_FORMAT: &[FormatItem<'static>] =
     format_description!("[weekday repr:long], [month repr:long] [day padding:none], [year]");
 const FULL_DATE_FORMAT: &[FormatItem<'static>] =
@@ -306,8 +306,8 @@ pub fn entry_date(created_at: i64, offset_minutes: i32) -> String {
         .unwrap_or_else(|_| "00:00".to_owned());
 
     match today - day {
-        0 => format!("Today · {time}"),
-        1 => format!("Yesterday · {time}"),
+        0 => format!("Today at {time}"),
+        1 => format!("Yesterday at {time}"),
         _ => date
             .format(DATE_FORMAT)
             .unwrap_or_else(|_| "Unknown date".to_owned()),
@@ -605,8 +605,7 @@ pub fn entry_card<'a>(cx: &'a Cx, entry: &Entry, offset_minutes: i32) -> BoxView
                     <time class="entry-card__date" datetime=(iso) title=(full)>(day_line)</time>
                 </div>
                 <span class="entry-card__stats">
-                    (time)
-                    " · "
+                    (format!("{time}, "))
                     if let Some(words) = words {
                         (format!("{words} words"))
                     } else {

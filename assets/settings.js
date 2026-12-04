@@ -98,9 +98,9 @@
       "",
       "Exported " +
         new Date().toLocaleString() +
-        " · " +
+        " (" +
         entries.length +
-        " entries",
+        " entries)",
       "",
     ];
     entries.forEach(function (entry) {

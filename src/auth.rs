@@ -329,7 +329,7 @@ pub async fn login_page(cx: &Cx) -> Result<impl View> {
                         </div>
                     </div>
                 </section>
-                <p class="auth-foot">"A quiet place to write · AGPL-3.0"</p>
+                <p class="auth-foot">"A quiet place to write."</p>
             </div>
         </div>
     })
@@ -408,7 +408,7 @@ pub async fn register_page(cx: &Cx) -> Result<impl View> {
                                         <input class="input input--icon" id="vault-confirm" type="password" placeholder="Repeat your vault passphrase" autocomplete="new-password" minlength=(8.to_string()) maxlength=(256.to_string()) required="">
                                     </div>
                                 </div>
-                                <p class="field__hint">"PBKDF2-SHA256 · AES-256-GCM · the passphrase never reaches the server"</p>
+                                <p class="field__hint">"PBKDF2-SHA256 and AES-256-GCM. The passphrase never reaches the server."</p>
                                 <p class="encryption-setup__error" data-encryption-error="" hidden=""></p>
                                 <input type="hidden" name="vault_salt" data-vault-salt="">
                                 <input type="hidden" name="vault_iterations" data-vault-iterations="">
@@ -422,7 +422,7 @@ pub async fn register_page(cx: &Cx) -> Result<impl View> {
                         </div>
                     </div>
                 </section>
-                <p class="auth-foot">"A quiet place to write · AGPL-3.0"</p>
+                <p class="auth-foot">"A quiet place to write."</p>
             </div>
         </div>
     })
@@ -645,7 +645,7 @@ pub async fn resend_page(cx: &Cx) -> Result<impl View> {
                         </div>
                     </div>
                 </section>
-                <p class="auth-foot">"A quiet place to write · AGPL-3.0"</p>
+                <p class="auth-foot">"A quiet place to write."</p>
             </div>
         </div>
     })
@@ -724,7 +724,7 @@ pub async fn forgot_page(cx: &Cx) -> Result<impl View> {
                         </div>
                     </div>
                 </section>
-                <p class="auth-foot">"A quiet place to write · AGPL-3.0"</p>
+                <p class="auth-foot">"A quiet place to write."</p>
             </div>
         </div>
     })
@@ -825,7 +825,7 @@ pub async fn reset_page(cx: &Cx) -> Result<impl View> {
                         </div>
                     </div>
                 </section>
-                <p class="auth-foot">"A quiet place to write · AGPL-3.0"</p>
+                <p class="auth-foot">"A quiet place to write."</p>
             </div>
         </div>
     }.boxed())

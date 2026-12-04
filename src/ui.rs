@@ -579,8 +579,8 @@ pub fn entry_card<'a>(cx: &'a Cx, entry: &Entry, offset_minutes: i32) -> BoxView
 #[cfg(test)]
 mod tests {
     use super::{
-        entry_date, full_date, iso_date, month_buckets, month_title, plain_text, sanitize_html,
-        snippet, stats, valid_month, word_count,
+        entry_date, full_date, iso_date, month_buckets, month_key, month_title, plain_text,
+        sanitize_html, snippet, stats, valid_month, word_count,
     };
     use crate::Entry;
 
@@ -591,6 +591,7 @@ mod tests {
             title: "Day".to_owned(),
             content: "<p>text</p>".to_owned(),
             created_at,
+            encrypted: false,
         }
     }
 
@@ -636,8 +637,10 @@ mod tests {
     #[test]
     fn dates_are_stable_utc_values() {
         assert_eq!(iso_date(0), "1970-01-01T00:00:00Z");
-        assert_eq!(full_date(0), "January 1, 1970 at 00:00 UTC");
-        assert!(entry_date(0).contains("1970"));
+        assert_eq!(full_date(0, 0), "January 1, 1970 at 00:00 UTC");
+        assert!(entry_date(0, 0).contains("1970"));
+        assert_eq!(month_key(0, 330), "1970-01");
+        assert_eq!(month_key(0, -300), "1969-12");
     }
 
     #[test]
@@ -649,6 +652,7 @@ mod tests {
                 title: "Monday".to_owned(),
                 content: "<p>one two</p>".to_owned(),
                 created_at: 86_400,
+                encrypted: false,
             },
             Entry {
                 id: 2,
@@ -656,6 +660,7 @@ mod tests {
                 title: "Same day".to_owned(),
                 content: "<p>three four five</p>".to_owned(),
                 created_at: 90_000,
+                encrypted: false,
             },
             Entry {
                 id: 3,
@@ -663,13 +668,20 @@ mod tests {
                 title: "Next day".to_owned(),
                 content: "<p>six</p>".to_owned(),
                 created_at: 172_800,
+                encrypted: false,
             },
         ];
 
-        let stats = stats(&entries);
+        let stats = stats(&entries, 0);
         assert_eq!(stats.entries, 3);
-        assert_eq!(stats.words, 6);
+        assert_eq!(stats.words, Some(6));
         assert_eq!(stats.days, 2);
+
+        let mut locked = entry(86_400);
+        locked.encrypted = true;
+        locked.title = "v1.ciphertext".to_owned();
+        locked.content = "v1.ciphertext".to_owned();
+        assert_eq!(stats(&[locked], 0).words, None);
     }
 
     #[test]
@@ -692,7 +704,7 @@ mod tests {
             entry(0),
             entry(1_735_689_600), // 2025-01-01
         ];
-        let buckets = month_buckets(&entries);
+        let buckets = month_buckets(&entries, 0);
         assert_eq!(buckets.len(), 2);
         assert_eq!(buckets[0].key, "2025-01");
         assert_eq!(buckets[0].count, 1);

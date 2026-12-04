@@ -1,4 +1,4 @@
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::LazyLock;
 
 use time::OffsetDateTime;
@@ -55,6 +55,7 @@ const PROMPTS: [&str; 8] = [
 pub fn sanitize_html(input: &str) -> String {
     ammonia::Builder::default()
         .tags(ALLOWED_TAGS.clone())
+        .tag_attributes(HashMap::new())
         .generic_attributes(HashSet::new())
         .url_schemes(HashSet::new())
         .clean(input)
@@ -349,6 +350,12 @@ mod tests {
         let html = r#"<p onclick="alert(1)">Safe<script>alert(1)</script><img src=x onerror=alert(1)></p>"#;
         let cleaned = sanitize_html(html);
         assert_eq!(cleaned, "<p>Safe</p>");
+    }
+
+    #[test]
+    fn sanitizer_strips_all_attributes() {
+        let html = r#"<ol start="5"><li><span style="color:red">one</span></li></ol>"#;
+        assert_eq!(sanitize_html(html), "<ol><li>one</li></ol>");
     }
 
     #[test]

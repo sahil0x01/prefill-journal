@@ -156,7 +156,7 @@ fn entry_editor<'a>(
                             <span class="toolbar-divider" aria-hidden="true"></span>
                             <button class="tool" type="button" data-editor-command="toggleBulletList" title="Bullet list" aria-label="Bullet list" aria-pressed="false">"•"</button>
                             <button class="tool" type="button" data-editor-command="toggleOrderedList" title="Numbered list" aria-label="Numbered list" aria-pressed="false">"1."</button>
-                            <button class="tool" type="button" data-editor-command="toggleBlockquote" title="Blockquote" aria-label="Blockquote" aria-pressed="false">"&gt;"</button>
+                            <button class="tool" type="button" data-editor-command="toggleBlockquote" title="Blockquote" aria-label="Blockquote" aria-pressed="false">">"</button>
                             <button class="tool" type="button" data-editor-command="setHorizontalRule" title="Divider" aria-label="Divider">"--"</button>
                             <span class="toolbar-divider" aria-hidden="true"></span>
                             <button class="tool" type="button" data-editor-command="undo" title="Undo" aria-label="Undo">"U"</button>

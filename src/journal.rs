@@ -435,11 +435,6 @@ pub async fn journal(cx: &Cx) -> Result<impl View> {
             }
         }
     }
-    let clear_search_href = month
-        .as_ref()
-        .map(|month| format!("/journal?month={month}"))
-        .unwrap_or_else(|| format!("/journal?period={}", period.key()));
-
     let has_previous = page > 1;
     let has_next = page * PAGE_SIZE < filtered_total;
     let page_href = |target: usize| -> String {
@@ -684,9 +679,9 @@ pub async fn view_entry(cx: &Cx) -> Result<impl View> {
     let edit_href = format!("/journal/edit?id={}", entry.id);
     let entry_number = format!("Entry #{}", entry.id);
     let title_placeholder = if encrypted {
-        "Encrypted entry"
+        "Encrypted entry".to_owned()
     } else {
-        entry.title.as_str()
+        entry.title.clone()
     };
 
     Ok(view! {
@@ -726,7 +721,7 @@ pub async fn view_entry(cx: &Cx) -> Result<impl View> {
                         if encrypted {
                             <span data-cipher-title=(entry.title.clone())>"Encrypted entry"</span>
                         } else {
-                            (title_placeholder)
+                            (title_placeholder.clone())
                         }
                     </h1>
                     if encrypted {
@@ -771,9 +766,9 @@ pub async fn delete_entry_page(cx: &Cx) -> Result<impl View> {
     let id_string = entry.id.to_string();
     let encrypted = entry.encrypted;
     let title_placeholder = if encrypted {
-        "Encrypted entry"
+        "Encrypted entry".to_owned()
     } else {
-        entry.title.as_str()
+        entry.title.clone()
     };
 
     Ok(view! {
@@ -794,9 +789,9 @@ pub async fn delete_entry_page(cx: &Cx) -> Result<impl View> {
                     <span class="eyebrow">"Permanent action"</span>
                     <h1 class="danger-panel__title">
                         if encrypted {
-                            <span data-cipher-title=(entry.title.clone())>(title_placeholder)</span>
+                            <span data-cipher-title=(entry.title.clone())>(title_placeholder.clone())</span>
                         } else {
-                            (title_placeholder)
+                            (title_placeholder.clone())
                         }
                     </h1>
                     <p>"Deleting this entry removes it permanently. This cannot be undone."</p>
@@ -871,7 +866,7 @@ pub async fn api_entries(cx: &Cx) -> Result<Response> {
             .collect(),
     };
 
-    let mut response = Json(response).into_response(cx);
+    let mut response = Json(response).into_response(cx)?;
     response.headers_mut().insert(
         http::header::CACHE_CONTROL,
         http::header::HeaderValue::from_static("no-store"),
@@ -905,7 +900,7 @@ pub async fn api_legacy_entries(cx: &Cx) -> Result<Response> {
             content: entry.content,
         })
         .collect();
-    let mut response = Json(entries).into_response(cx);
+    let mut response = Json(entries).into_response(cx)?;
     response.headers_mut().insert(
         http::header::CACHE_CONTROL,
         http::header::HeaderValue::from_static("no-store"),
@@ -947,7 +942,7 @@ pub async fn api_encrypt_legacy(cx: &Cx, Json(entries): Json<Vec<LegacyEntry>>) 
         .await?;
         count += 1;
     }
-    let mut response = Json(serde_json::json!({ "encrypted": count })).into_response(cx);
+    let mut response = Json(serde_json::json!({ "encrypted": count })).into_response(cx)?;
     response.headers_mut().insert(
         http::header::CACHE_CONTROL,
         http::header::HeaderValue::from_static("no-store"),

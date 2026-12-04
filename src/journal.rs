@@ -40,6 +40,7 @@ struct DeleteEntryForm {
 #[topcoat::router::query_params(error = bad_request)]
 struct ListQuery {
     q: Option<String>,
+    month: Option<String>,
     deleted: Option<i64>,
 }
 
@@ -91,7 +92,7 @@ async fn owned_entry(cx: &Cx, user: &User, id: u64) -> Result<Option<Entry>> {
 fn missing_entry_view<'a>(cx: &'a Cx) -> BoxView<'a> {
     view! {
         <section class="status-card">
-            <div class="status-card__mark status-card__mark--error" aria-hidden="true">"!"</div>
+            <div class="status-card__mark status-card__mark--error" aria-hidden="true">(ui::icon("alert"))</div>
             <span class="eyebrow">"Not found"</span>
             <h1>"That entry is not here"</h1>
             <p>"It may have been deleted, or it belongs to another journal."</p>
@@ -104,6 +105,7 @@ fn missing_entry_view<'a>(cx: &'a Cx) -> BoxView<'a> {
 fn entry_editor<'a>(
     cx: &'a Cx,
     entry_id: Option<u64>,
+    created_at: Option<i64>,
     title: &str,
     content: &str,
     error: &str,
@@ -113,7 +115,10 @@ fn entry_editor<'a>(
     let content = content.to_owned();
     let error = error.to_owned();
     let action = if is_edit { "/journal/edit" } else { "/journal" };
-    let heading = if is_edit { "Edit entry" } else { "New entry" };
+    let tag = if is_edit { "Editing" } else { "New entry" };
+    let date_line = created_at
+        .map(ui::entry_day_line)
+        .unwrap_or_else(ui::today_line);
     let back_href = entry_id
         .map(|id| format!("/journal/view?id={id}"))
         .unwrap_or_else(|| "/journal".to_owned());
@@ -123,27 +128,34 @@ fn entry_editor<'a>(
     let editor_html = Unescaped::new_unchecked(content.clone());
 
     view! {
-        <section class="editor-page">
-            <a class="back-link" href=(back_href.clone())>"← Back"</a>
-            <div class="page-head">
-                <div class="page-head__copy">
-                    <span class="eyebrow">(if is_edit { "Update entry" } else { "New entry" })</span>
-                    <h1>(heading)</h1>
-                    <p>(if is_edit { "Change what needs changing. Your words, your page." } else { "Start with a title. The rest can follow." })</p>
+        <header class="page-bar">
+            <div class="page-bar__inner">
+                <div class="page-bar__title">
+                    <span class="tag tag--primary">(tag)</span>
+                    <h1>(date_line)</h1>
+                </div>
+                <div class="page-bar__actions">
+                    <a class="btn btn--ghost btn--small" href=(back_href.clone())>"Cancel"</a>
+                    <button class="btn btn--primary" type="submit" form="entry-form">"Save entry"</button>
                 </div>
             </div>
-            if !error.is_empty() {
-                (ui::flash(cx, &error, true))
-            }
-            <form method="post" action=(action) id="entry-form" class="editor-form">
-                <input type="hidden" name="id" value=(id_string)>
-                <div class="field">
-                    <label for="entry-title">"Title"</label>
-                    <input class="input input--title" id="entry-title" type="text" name="title" value=(title) maxlength=(MAX_TITLE_CHARS.to_string()) required="" autocomplete="off">
-                </div>
-                <div class="field">
-                    <label for="editor">"Entry"</label>
-                    <div class="editor-shell">
+        </header>
+        <div class="content">
+            <div class="content__inner">
+                if !error.is_empty() {
+                    (ui::flash(cx, &error, true))
+                }
+                <form method="post" action=(action) id="entry-form" class="editor-form">
+                    <input type="hidden" name="id" value=(id_string)>
+                    <section class="editor-card">
+                        <div class="editor-card__head">
+                            <span class="eyebrow">(if is_edit { "Daily log · editing" } else { "Daily log" })</span>
+                            <span class="mono muted" id="editor-words">(words_label)</span>
+                        </div>
+                        <div class="field field--title">
+                            <label class="sr-only" for="entry-title">"Title"</label>
+                            <input class="input input--title" id="entry-title" type="text" name="title" value=(title) maxlength=(MAX_TITLE_CHARS.to_string()) placeholder="Give this page a title…" required="" autocomplete="off">
+                        </div>
                         <div class="editor-toolbar" role="toolbar" aria-label="Text formatting">
                             <button class="tool" type="button" data-editor-command="setParagraph" title="Paragraph" aria-label="Paragraph">"P"</button>
                             <button class="tool" type="button" data-editor-command="toggleBold" title="Bold (Ctrl+B)" aria-label="Bold" aria-pressed="false"><strong>"B"</strong></button>
@@ -155,7 +167,7 @@ fn entry_editor<'a>(
                             <button class="tool" type="button" data-editor-command="toggleHeading" data-level="3" title="Heading 3" aria-label="Heading 3" aria-pressed="false">"H3"</button>
                             <span class="toolbar-divider" aria-hidden="true"></span>
                             <button class="tool" type="button" data-editor-command="toggleBulletList" title="Bullet list" aria-label="Bullet list" aria-pressed="false">"•"</button>
-                            <button class="tool" type="button" data-editor-command="toggleOrderedList" title="Numbered list" aria-label="Numbered list" aria-pressed="false">"1."</button>
+                            <button class="tool" type="button" data-editor-command="toggleOrderedList" title="Numbered list" aria-label="Ordered list" aria-pressed="false">"1."</button>
                             <button class="tool" type="button" data-editor-command="toggleBlockquote" title="Blockquote" aria-label="Blockquote" aria-pressed="false">">"</button>
                             <button class="tool" type="button" data-editor-command="setHorizontalRule" title="Divider" aria-label="Divider">"--"</button>
                             <span class="toolbar-divider" aria-hidden="true"></span>
@@ -163,24 +175,20 @@ fn entry_editor<'a>(
                             <button class="tool" type="button" data-editor-command="redo" title="Redo" aria-label="Redo">"R"</button>
                         </div>
                         <div id="editor" class="editor-content" data-content=(content.clone()) data-placeholder="Start writing…">(editor_html)</div>
-                    </div>
-                </div>
-                <input type="hidden" name="content" id="content-input" value=(content)>
-                <div class="editor-footer">
-                    <span class="editor-footer__words" id="editor-words">(words_label)</span>
-                    <span>"Tip: Ctrl+B for bold, Ctrl+I for italic."</span>
-                </div>
-                <noscript>
-                    (ui::flash(cx, "The rich-text editor needs JavaScript. Your existing text is preserved, but it cannot be changed without it.", true))
-                </noscript>
-                <div class="form-actions">
-                    <button class="btn btn--primary" type="submit">"Save entry"</button>
-                    <a class="btn" href=(back_href)>"Cancel"</a>
-                </div>
-            </form>
-            <script src="/assets/tiptap.js" defer=""></script>
-            <script src="/assets/editor.js" defer=""></script>
-        </section>
+                        <input type="hidden" name="content" id="content-input" value=(content)>
+                        <div class="editor-card__foot">
+                            <span class="mono muted">"Rich text · Tiptap"</span>
+                            <span class="mono muted">"Ctrl+B bold · Ctrl+I italic"</span>
+                        </div>
+                    </section>
+                    <noscript>
+                        (ui::flash(cx, "The rich-text editor needs JavaScript. Your existing text is preserved, but it cannot be changed without it.", true))
+                    </noscript>
+                </form>
+            </div>
+        </div>
+        <script src="/assets/tiptap.js" defer=""></script>
+        <script src="/assets/editor.js" defer=""></script>
     }
     .boxed()
 }
@@ -201,12 +209,23 @@ pub async fn journal(cx: &Cx) -> Result<impl View> {
         .take(100)
         .collect::<String>();
     let deleted = query.deleted.is_some();
+    let month = query
+        .month
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| ui::valid_month(value))
+        .map(str::to_owned);
 
     let mut db = db(cx);
     let mut entries = Entry::filter(Entry::fields().user_id().eq(user.id))
         .exec(&mut db)
         .await?;
     ui::newest_first(&mut entries);
+    let months = ui::month_buckets(&entries);
+
+    if let Some(month) = &month {
+        entries.retain(|entry| ui::month_key(entry.created_at) == *month);
+    }
 
     let needle = query_text.to_lowercase();
     if !needle.is_empty() {
@@ -224,49 +243,84 @@ pub async fn journal(cx: &Cx) -> Result<impl View> {
         },
         stats.words
     );
+    let heading = month
+        .as_deref()
+        .map(ui::month_title)
+        .unwrap_or_else(|| "All entries".to_owned());
+    let eyebrow = if month.is_some() { "Month" } else { "Timeline" };
+    let mut chip_months: Vec<ui::MonthBucket> = months.iter().take(3).cloned().collect();
+    if let Some(month) = &month {
+        if !chip_months.iter().any(|bucket| &bucket.key == month) {
+            if let Some(bucket) = months.iter().find(|bucket| &bucket.key == month) {
+                chip_months.push(bucket.clone());
+            }
+        }
+    }
+    let clear_search_href = month
+        .as_ref()
+        .map(|month| format!("/journal?month={month}"))
+        .unwrap_or_else(|| "/journal".to_owned());
 
     Ok(view! {
-        <section class="page-head">
-            <div class="page-head__copy">
-                <span class="eyebrow">"All entries"</span>
-                <h1>"Journal"</h1>
-                <p>(count_label)</p>
+        <header class="page-bar">
+            <div class="page-bar__inner">
+                <form class="search-form" method="get" action=(href!(crate::journal::journal)) role="search">
+                    if let Some(month) = &month {
+                        <input type="hidden" name="month" value=(month.clone())>
+                    }
+                    <div class="search-field">
+                        (ui::icon("search"))
+                        <input class="input input--icon" id="journal-search" type="search" name="q" value=(query_text.clone()) placeholder="Search entries…" autocomplete="off" aria-label="Search entries">
+                    </div>
+                    <button class="btn btn--small" type="submit">"Search"</button>
+                </form>
+                <div class="filter-chips" role="group" aria-label="Filter by month">
+                    <a class=(if month.is_none() { "chip chip--active" } else { "chip" }) href=(href!(crate::journal::journal)) aria-current=(month.is_none().then_some("true"))>"All"</a>
+                    for bucket in &chip_months {
+                        <a class=(if month.as_deref() == Some(bucket.key.as_str()) { "chip chip--active" } else { "chip" }) href=(format!("/journal?month={}", bucket.key)) aria-current=((month.as_deref() == Some(bucket.key.as_str())).then_some("true"))>(bucket.short.clone())</a>
+                    }
+                </div>
             </div>
-            <a class="btn btn--primary" href=(href!(crate::journal::new_entry))>"New entry"</a>
-        </section>
-        if deleted {
-            (ui::flash(cx, "Entry deleted. That page is gone for good.", false))
-        }
-        <div class="journal-toolbar">
-            <form class="search-form" method="get" action=(href!(crate::journal::journal)) role="search">
-                <label class="sr-only" for="journal-search">"Search entries"</label>
-                <input class="input" id="journal-search" type="search" name="q" value=(query_text.clone()) placeholder="Search titles and entries…" autocomplete="off">
-                <button class="btn" type="submit">"Search"</button>
-                if !query_text.is_empty() {
-                    <a class="btn btn--ghost" href=(href!(crate::journal::journal))>"Clear"</a>
+        </header>
+        <div class="content">
+            <div class="content__inner">
+                if deleted {
+                    (ui::flash(cx, "Entry deleted. That page is gone for good.", false))
                 }
-            </form>
-        </div>
-        if entries.is_empty() {
-            <div class="empty-state">
-                <div class="empty-state__mark" aria-hidden="true"></div>
-                if query_text.is_empty() {
-                    <h2>"No entries yet"</h2>
-                    <p>"Your first page is one sentence away."</p>
-                    <a class="btn btn--primary" href=(href!(crate::journal::new_entry))>"Write your first entry"</a>
+                <div class="feed-head">
+                    <div>
+                        <span class="eyebrow">(eyebrow)</span>
+                        <h1>(heading)</h1>
+                        <p class="muted">(count_label)</p>
+                    </div>
+                    <a class="btn btn--primary btn--small" href=(href!(crate::journal::new_entry))>(ui::icon("plus")) "New entry"</a>
+                </div>
+                if entries.is_empty() {
+                    <div class="empty-state">
+                        <div class="empty-state__mark" aria-hidden="true"></div>
+                        if !query_text.is_empty() {
+                            <h2>"Nothing found"</h2>
+                            <p>(format!("No entries match “{query_text}” in {heading}."))</p>
+                            <a class="btn" href=(clear_search_href)>"Clear search"</a>
+                        } else if month.is_some() {
+                            <h2>"A quiet month"</h2>
+                            <p>(format!("Nothing written in {heading} yet."))</p>
+                            <a class="btn" href=(href!(crate::journal::journal))>"See all entries"</a>
+                        } else {
+                            <h2>"No entries yet"</h2>
+                            <p>"Your first page is one sentence away."</p>
+                            <a class="btn btn--primary" href=(href!(crate::journal::new_entry))>"Write your first entry"</a>
+                        }
+                    </div>
                 } else {
-                    <h2>"Nothing found"</h2>
-                    <p>(format!("No entries match “{query_text}”."))</p>
-                    <a class="btn" href=(href!(crate::journal::journal))>"Clear search"</a>
+                    <div class="entry-feed">
+                        for entry in &entries {
+                            (ui::entry_card(cx, entry))
+                        }
+                    </div>
                 }
             </div>
-        } else {
-            <div class="entry-grid">
-                for entry in &entries {
-                    (ui::entry_card(cx, entry))
-                }
-            </div>
-        }
+        </div>
     }
     .boxed())
 }
@@ -276,7 +330,7 @@ pub async fn new_entry(cx: &Cx) -> Result<impl View> {
     if current_user(cx).await?.is_none() {
         return Ok(ui::login_required(cx).boxed());
     }
-    Ok(entry_editor(cx, None, "", "", "").boxed())
+    Ok(entry_editor(cx, None, None, "", "", "").boxed())
 }
 
 #[route(POST "/journal")]
@@ -287,7 +341,7 @@ pub async fn create(cx: &Cx, Form(form): Form<NewEntryForm>) -> Result<Response>
 
     if let Some(error) = validate_entry(&form.title, &form.content) {
         let content = ui::sanitize_html(&form.content);
-        let view = entry_editor(cx, None, &form.title, &content, error);
+        let view = entry_editor(cx, None, None, &form.title, &content, error);
         return view.first().await?.into_response(cx);
     }
 
@@ -317,7 +371,7 @@ pub async fn edit_entry(cx: &Cx) -> Result<impl View> {
     };
     let content = ui::sanitize_html(&entry.content);
 
-    Ok(entry_editor(cx, Some(entry.id), &entry.title, &content, "").boxed())
+    Ok(entry_editor(cx, Some(entry.id), Some(entry.created_at), &entry.title, &content, "").boxed())
 }
 
 #[route(POST "/journal/edit")]
@@ -332,7 +386,14 @@ pub async fn update(cx: &Cx, Form(form): Form<EditEntryForm>) -> Result<Response
 
     if let Some(error) = validate_entry(&form.title, &form.content) {
         let content = ui::sanitize_html(&form.content);
-        let view = entry_editor(cx, Some(entry.id), &form.title, &content, error);
+        let view = entry_editor(
+            cx,
+            Some(entry.id),
+            Some(entry.created_at),
+            &form.title,
+            &content,
+            error,
+        );
         return view.first().await?.into_response(cx);
     }
 
@@ -362,39 +423,58 @@ pub async fn view_entry(cx: &Cx) -> Result<impl View> {
     let words = ui::word_count(&content);
     let created = query.created.is_some();
     let updated = query.updated.is_some();
-    let meta = format!(
-        "{} · {} {}",
-        ui::entry_date(entry.created_at),
+    let words_label = format!(
+        "{} {}",
         words,
         if words == 1 { "word" } else { "words" }
     );
     let delete_href = format!("/journal/delete?id={}", entry.id);
     let editor_content = Unescaped::new_unchecked(content.clone());
+    let edit_href = format!("/journal/edit?id={}", entry.id);
+    let entry_number = format!("Entry #{}", entry.id);
 
     Ok(view! {
-        <article class="entry-detail">
-            <a class="back-link" href=(href!(crate::journal::journal))>"← Back to journal"</a>
-            if created {
-                (ui::flash(cx, "Entry created. It is yours to keep.", false))
-            }
-            if updated {
-                (ui::flash(cx, "Changes saved.", false))
-            }
-            <div class="entry-detail__meta">
-                <time datetime=(ui::iso_date(entry.created_at)) title=(ui::full_date(entry.created_at))>(meta)</time>
+        <header class="page-bar">
+            <div class="page-bar__inner">
+                <div class="page-bar__title">
+                    <span class="tag tag--outline">"Entry"</span>
+                    <h1>(ui::entry_day_line(entry.created_at))</h1>
+                </div>
+                <div class="page-bar__actions">
+                    <a class="btn btn--ghost btn--small" href=(href!(crate::journal::journal))>"Back"</a>
+                    <a class="btn btn--primary btn--small" href=(edit_href.clone())>"Edit entry"</a>
+                </div>
             </div>
-            <h1>(entry.title.clone())</h1>
-            if ui::plain_text(&content).is_empty() {
-                <p class="muted">"No text in this entry yet."</p>
-            } else {
-                <div class="prose">(editor_content)</div>
-            }
-            <div class="entry-actions">
-                <a class="btn btn--primary" href=(format!("/journal/edit?id={}", entry.id))>"Edit entry"</a>
-                <a class="btn" href=(href!(crate::journal::journal))>"Back to journal"</a>
-                <a class="btn btn--danger" href=(delete_href)>"Delete"</a>
+        </header>
+        <div class="content">
+            <div class="content__inner">
+                if created {
+                    (ui::flash(cx, "Entry created. It is yours to keep.", false))
+                }
+                if updated {
+                    (ui::flash(cx, "Changes saved.", false))
+                }
+                <article class="entry-full">
+                    <div class="entry-full__meta">
+                        <span class="mono muted">(entry_number)</span>
+                        <span class="mono muted">(format!("{} · {words_label}", ui::entry_time(entry.created_at)))</span>
+                    </div>
+                    <h1 class="entry-full__title">(entry.title.clone())</h1>
+                    if ui::plain_text(&content).is_empty() {
+                        <p class="muted">"No text in this entry yet."</p>
+                    } else {
+                        <div class="prose">(editor_content)</div>
+                    }
+                    <footer class="entry-full__foot">
+                        <span class="mono muted">(format!("Written {}", ui::full_date(entry.created_at)))</span>
+                        <div class="entry-card__actions">
+                            <a class="btn btn--small" href=(edit_href)>"Edit"</a>
+                            <a class="btn btn--small btn--danger" href=(delete_href)>"Delete"</a>
+                        </div>
+                    </footer>
+                </article>
             </div>
-        </article>
+        </div>
     }
     .boxed())
 }
@@ -414,22 +494,34 @@ pub async fn delete_entry_page(cx: &Cx) -> Result<impl View> {
     let id_string = entry.id.to_string();
 
     Ok(view! {
-        <a class="back-link" href=(view_href.clone())>"← Back to entry"</a>
-        <section class="panel danger-panel">
-            <span class="eyebrow">"Delete entry"</span>
-            <h1>(entry.title.clone())</h1>
-            <p>"Deleting this entry removes it permanently. This cannot be undone."</p>
-            if !preview.is_empty() {
-                <p class="entry-card__snippet">(preview)</p>
-            }
-            <form method="post" action=(href!(crate::journal::delete_entry))>
-                <input type="hidden" name="id" value=(id_string)>
-                <div class="entry-actions">
-                    <button class="btn btn--danger" type="submit">"Delete forever"</button>
-                    <a class="btn" href=(view_href)>"Keep entry"</a>
+        <header class="page-bar">
+            <div class="page-bar__inner">
+                <div class="page-bar__title">
+                    <span class="tag tag--danger">"Delete"</span>
+                    <h1>"Delete entry"</h1>
                 </div>
-            </form>
-        </section>
+                <div class="page-bar__actions">
+                    <a class="btn btn--ghost btn--small" href=(view_href.clone())>"Back to entry"</a>
+                </div>
+            </div>
+        </header>
+        <div class="content">
+            <div class="content__inner">
+                <section class="panel danger-panel">
+                    <span class="eyebrow">"Permanent action"</span>
+                    <h1 class="danger-panel__title">(entry.title.clone())</h1>
+                    <p>"Deleting this entry removes it permanently. This cannot be undone."</p>
+                    if !preview.is_empty() {
+                        <blockquote class="danger-panel__preview">(preview)</blockquote>
+                    }
+                    <form class="form-actions" method="post" action=(href!(crate::journal::delete_entry))>
+                        <input type="hidden" name="id" value=(id_string)>
+                        <button class="btn btn--danger" type="submit">"Delete forever"</button>
+                        <a class="btn" href=(view_href)>"Keep entry"</a>
+                    </form>
+                </section>
+            </div>
+        </div>
     }
     .boxed())
 }

@@ -60,55 +60,71 @@ pub async fn settings(cx: &Cx) -> Result<impl View> {
     );
 
     Ok(view! {
-        <section class="page-head">
-            <div class="page-head__copy">
-                <span class="eyebrow">"Your account"</span>
-                <h1>"Settings"</h1>
-                <p>(format!("Signed in as {name}. Your words stay with you."))</p>
+        <header class="page-bar">
+            <div class="page-bar__inner page-bar__inner--wide">
+                <div class="page-bar__title">
+                    <span class="tag tag--outline">"Account"</span>
+                    <h1>"Settings"</h1>
+                </div>
+                <div class="page-bar__actions">
+                    <a class="btn btn--small" href=(href!(crate::journal::journal))>"Back to journal"</a>
+                </div>
             </div>
-            <a class="btn" href=(href!(crate::journal::journal))>"Back to journal"</a>
-        </section>
-        if saved {
-            (ui::flash(cx, "Password updated.", false))
-        }
-        <div class="settings-grid">
-            <section class="panel">
-                <h2>"Account"</h2>
-                <dl class="account-list">
-                    <dt>"Email"</dt>
-                    <dd>(user.email.clone())</dd>
-                    <dt>"Status"</dt>
-                    <dd>"Verified"</dd>
-                    <dt>"Entries"</dt>
-                    <dd>(count_label)</dd>
-                    <dt>"Days"</dt>
-                    <dd>(format!("{} {}", stats.days, if stats.days == 1 { "day written" } else { "days written" }))</dd>
-                </dl>
-                <a class="btn btn--primary" href=(href!(crate::journal::export))>"Export journal (.json)"</a>
-                <p class="small muted mt-1">"A complete copy of your entries, formatted for backup or moving elsewhere."</p>
-            </section>
-            <section class="panel">
-                <h2>"Change password"</h2>
-                if !error.is_empty() {
-                    (ui::flash(cx, error, true))
+        </header>
+        <div class="content">
+            <div class="content__inner content__inner--wide">
+                if saved {
+                    (ui::flash(cx, "Password updated. Other sessions were signed out.", false))
                 }
-                <form method="post" action=(href!(crate::settings::change_password))>
-                    <div class="field">
-                        <label for="current-password">"Current password"</label>
-                        <input class="input" id="current-password" type="password" name="current_password" autocomplete="current-password" maxlength="128" required="">
-                    </div>
-                    <div class="field">
-                        <label for="new-password">"New password"</label>
-                        <input class="input" id="new-password" type="password" name="new_password" autocomplete="new-password" minlength="8" maxlength="128" required="">
-                        <span class="field__hint">"At least 8 characters."</span>
-                    </div>
-                    <div class="field">
-                        <label for="confirm-password">"Confirm new password"</label>
-                        <input class="input" id="confirm-password" type="password" name="confirm_password" autocomplete="new-password" minlength="8" maxlength="128" required="">
-                    </div>
-                    <button class="btn btn--primary" type="submit">"Update password"</button>
-                </form>
-            </section>
+                <div class="settings-grid">
+                    <section class="panel">
+                        <div class="panel__head">
+                            <h2>"Account"</h2>
+                            <span class="tag tag--success">"Verified"</span>
+                        </div>
+                        <dl class="account-list">
+                            <dt>"Email"</dt>
+                            <dd>(user.email.clone())</dd>
+                            <dt>"Signed in as"</dt>
+                            <dd>(name)</dd>
+                            <dt>"Journal"</dt>
+                            <dd>(count_label)</dd>
+                            <dt>"Days"</dt>
+                            <dd>(format!("{} {}", stats.days, if stats.days == 1 { "day written" } else { "days written" }))</dd>
+                        </dl>
+                        <div class="panel__section">
+                            <h3>"Export"</h3>
+                            <p class="small muted">"A complete copy of your entries, formatted for backup or moving elsewhere."</p>
+                            <a class="btn" href=(href!(crate::journal::export))>(ui::icon("download")) "Export journal (.json)"</a>
+                        </div>
+                    </section>
+                    <section class="panel">
+                        <div class="panel__head">
+                            <h2>"Change password"</h2>
+                        </div>
+                        if !error.is_empty() {
+                            (ui::flash(cx, error, true))
+                        }
+                        <form class="auth-form" method="post" action=(href!(crate::settings::change_password))>
+                            <div class="field">
+                                <label class="field__label" for="current-password">"Current password"</label>
+                                <input class="input" id="current-password" type="password" name="current_password" autocomplete="current-password" maxlength="128" required="">
+                            </div>
+                            <div class="field">
+                                <label class="field__label" for="new-password">"New password"</label>
+                                <input class="input" id="new-password" type="password" name="new_password" autocomplete="new-password" minlength="8" maxlength="128" required="">
+                                <span class="field__hint">"At least 8 characters."</span>
+                            </div>
+                            <div class="field">
+                                <label class="field__label" for="confirm-password">"Confirm new password"</label>
+                                <input class="input" id="confirm-password" type="password" name="confirm_password" autocomplete="new-password" minlength="8" maxlength="128" required="">
+                            </div>
+                            <button class="btn btn--primary" type="submit">"Update password"</button>
+                        </form>
+                        <p class="small muted">"Changing your password signs out every other session."</p>
+                    </section>
+                </div>
+            </div>
         </div>
     }
     .boxed())

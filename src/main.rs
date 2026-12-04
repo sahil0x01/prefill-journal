@@ -980,9 +980,11 @@ fn asset_response(bytes: &'static [u8], content_type: &'static str) -> Response 
     let mut response = Response::new(Body::from(bytes));
     let headers = response.headers_mut();
     headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(content_type));
+    // Every asset URL carries ASSET_VERSION, so a one-year immutable cache is
+    // safe. Bump the constant whenever a file changes.
     headers.insert(
         header::CACHE_CONTROL,
-        HeaderValue::from_static("public, max-age=86400"),
+        HeaderValue::from_static("public, max-age=31536000, immutable"),
     );
     response
 }
@@ -990,14 +992,55 @@ fn asset_response(bytes: &'static [u8], content_type: &'static str) -> Response 
 #[route(GET "/assets/app.css")]
 pub async fn app_css(cx: &Cx) -> Result<Response> {
     let _ = cx;
-    let mut response = asset_response(
+    Ok(asset_response(
         include_bytes!("../assets/app.css"),
         "text/css; charset=utf-8",
-    );
-    response
-        .headers_mut()
-        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
-    Ok(response)
+    ))
+}
+
+#[route(GET "/assets/preferences.js")]
+pub async fn preferences_js(cx: &Cx) -> Result<Response> {
+    let _ = cx;
+    Ok(asset_response(
+        include_bytes!("../assets/preferences.js"),
+        "text/javascript; charset=utf-8",
+    ))
+}
+
+#[route(GET "/assets/vault.js")]
+pub async fn vault_js(cx: &Cx) -> Result<Response> {
+    let _ = cx;
+    Ok(asset_response(
+        include_bytes!("../assets/vault.js"),
+        "text/javascript; charset=utf-8",
+    ))
+}
+
+#[route(GET "/assets/auth.js")]
+pub async fn auth_js(cx: &Cx) -> Result<Response> {
+    let _ = cx;
+    Ok(asset_response(
+        include_bytes!("../assets/auth.js"),
+        "text/javascript; charset=utf-8",
+    ))
+}
+
+#[route(GET "/assets/journal.js")]
+pub async fn journal_js(cx: &Cx) -> Result<Response> {
+    let _ = cx;
+    Ok(asset_response(
+        include_bytes!("../assets/journal.js"),
+        "text/javascript; charset=utf-8",
+    ))
+}
+
+#[route(GET "/assets/settings.js")]
+pub async fn settings_js(cx: &Cx) -> Result<Response> {
+    let _ = cx;
+    Ok(asset_response(
+        include_bytes!("../assets/settings.js"),
+        "text/javascript; charset=utf-8",
+    ))
 }
 
 #[route(GET "/assets/editor.js")]

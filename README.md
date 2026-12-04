@@ -65,10 +65,12 @@ docker compose down -v       # stop and delete data
 ## Design and assets
 
 The UI uses a pixel-inspired design system in `assets/app.css`: hard-edged
-borders, offset shadows, a restrained paper/ink/green palette, responsive
-layouts and self-hosted VT323 and Press Start 2P fonts. Fonts are distributed
-under the SIL Open Font License (see `assets/fonts/OFL-*.txt`). Icons are local
-SVG files; the app does not call a CDN at runtime.
+borders, offset shadows, a restrained paper/ink/green palette and responsive
+layouts. Typography stays crisp and readable: self-hosted Inter for body copy,
+Space Grotesk for display headings and JetBrains Mono for small labels and
+metadata. All three are distributed under the SIL Open Font License (see
+`assets/fonts/OFL-*.txt`). Icons are local SVG files; the app does not call a
+CDN at runtime.
 
 ## Checks
 

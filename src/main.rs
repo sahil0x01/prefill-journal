@@ -622,21 +622,30 @@ pub async fn logo_svg(cx: &Cx) -> Result<Response> {
     ))
 }
 
-#[route(GET "/assets/fonts/vt323.ttf")]
-pub async fn vt323_font(cx: &Cx) -> Result<Response> {
+#[route(GET "/assets/fonts/inter-latin-wght-normal.woff2")]
+pub async fn inter_font(cx: &Cx) -> Result<Response> {
     let _ = cx;
     Ok(asset_response(
-        include_bytes!("../assets/fonts/vt323.ttf"),
-        "font/ttf",
+        include_bytes!("../assets/fonts/inter-latin-wght-normal.woff2"),
+        "font/woff2",
     ))
 }
 
-#[route(GET "/assets/fonts/press-start-2p.ttf")]
-pub async fn press_start_2p_font(cx: &Cx) -> Result<Response> {
+#[route(GET "/assets/fonts/space-grotesk-latin-wght-normal.woff2")]
+pub async fn space_grotesk_font(cx: &Cx) -> Result<Response> {
     let _ = cx;
     Ok(asset_response(
-        include_bytes!("../assets/fonts/press-start-2p.ttf"),
-        "font/ttf",
+        include_bytes!("../assets/fonts/space-grotesk-latin-wght-normal.woff2"),
+        "font/woff2",
+    ))
+}
+
+#[route(GET "/assets/fonts/jetbrains-mono-latin-wght-normal.woff2")]
+pub async fn jetbrains_mono_font(cx: &Cx) -> Result<Response> {
+    let _ = cx;
+    Ok(asset_response(
+        include_bytes!("../assets/fonts/jetbrains-mono-latin-wght-normal.woff2"),
+        "font/woff2",
     ))
 }
 

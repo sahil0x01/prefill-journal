@@ -25,6 +25,10 @@ use topcoat::{
     view::{View, ViewExt, view},
 };
 
+/// Bump when any file in `assets/` changes. Asset URLs are content-versioned
+/// and served with a long immutable cache lifetime.
+pub const ASSET_VERSION: &str = "4";
+
 pub fn app_url() -> String {
     std::env::var("APP_URL").unwrap_or_else(|_| "http://127.0.0.1:3000".to_string())
 }
@@ -467,8 +471,7 @@ pub(crate) async fn current_user(cx: &Cx) -> Result<Option<User>> {
 
 const CONTENT_SECURITY_POLICY: &str = "default-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; img-src 'self' data:; font-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'";
 
-// Bump the version when app.css changes so browsers do not reuse a cached stylesheet.
-const APP_CSS_HREF: &str = "/assets/app.css?v=3";
+const APP_CSS_HREF: &str = "/assets/app.css?v=4";
 
 const SECURITY_HEADERS: [(&str, &str); 7] = [
     ("content-security-policy", CONTENT_SECURITY_POLICY),
@@ -573,29 +576,46 @@ async fn root(cx: &Cx, slot: Slot<'_>) -> Result<impl View> {
     let today_active = path == "/journal/new" || path == "/journal/edit";
     let settings_active = path.starts_with("/settings");
     let active_month = requested_month(cx);
+    let offset_minutes = ui::tz_offset(cx);
 
-    let (email, name, initial, entry_count, month_groups) = if app_shell {
+    let (email, name, initial, entry_count, month_groups, settings_stats) = if app_shell {
         let user = user.as_ref().expect("app shell implies a signed-in user");
         let mut db = db(cx);
-        let mut entries = Entry::filter(Entry::fields().user_id().eq(user.id))
+        let meta: Vec<(i64, bool)> = Entry::filter(Entry::fields().user_id().eq(user.id))
+            .select((Entry::fields().created_at(), Entry::fields().encrypted()))
             .exec(&mut db)
             .await?;
-        ui::newest_first(&mut entries);
         let name = ui::display_name(&user.email);
         let initial = name
             .chars()
             .next()
             .map(|character| character.to_uppercase().to_string())
             .unwrap_or_else(|| "?".to_owned());
+        let month_buckets = ui::month_buckets_from_dates(
+            meta.iter().map(|(created_at, _)| *created_at),
+            offset_minutes,
+        );
         (
             user.email.clone(),
             name,
             initial,
-            entries.len(),
-            ui::month_groups(&entries),
+            meta.len(),
+            ui::month_groups_from_buckets(month_buckets),
+            ui::stats_from_meta(&meta, offset_minutes),
         )
     } else {
-        (String::new(), String::new(), String::new(), 0, Vec::new())
+        (
+            String::new(),
+            String::new(),
+            String::new(),
+            0,
+            Vec::new(),
+            ui::Stats {
+                entries: 0,
+                words: Some(0),
+                days: 0,
+            },
+        )
     };
     let entry_count_label = format!(
         "{entry_count} {}",
@@ -607,11 +627,18 @@ async fn root(cx: &Cx, slot: Slot<'_>) -> Result<impl View> {
         <html lang="en">
             <head>
                 topcoat::metadata::tags()
-                <meta name="color-scheme" content="dark">
+                <meta name="color-scheme" content="dark light">
                 <link rel="stylesheet" href=(APP_CSS_HREF)>
-                <link rel="icon" href="/assets/logo.svg" type="image/svg+xml">
+                <link rel="icon" href=(format!("/assets/logo.svg?v={ASSET_VERSION}")) type="image/svg+xml">
+                <script src=(format!("/assets/preferences.js?v={ASSET_VERSION}"))></script>
+                <script src=(format!("/assets/vault.js?v={ASSET_VERSION}")) defer=""></script>
+                <script src=(format!("/assets/auth.js?v={ASSET_VERSION}")) defer=""></script>
+                if app_shell {
+                    <script src=(format!("/assets/journal.js?v={ASSET_VERSION}")) defer=""></script>
+                    <script src=(format!("/assets/settings.js?v={ASSET_VERSION}")) defer=""></script>
+                }
             </head>
-            <body>
+            <body data-signed-in=(if app_shell { "true" } else { "false" })>
                 <a class="skip-link" href="#main">"Skip to content"</a>
                 if app_shell {
                     <div class="app-shell">
@@ -619,7 +646,7 @@ async fn root(cx: &Cx, slot: Slot<'_>) -> Result<impl View> {
                             <div class="rail__top">
                                 <div class="rail__brand">
                                     <a class="brand" href=(href!(home)) aria-label="Prefill Journal home">
-                                        <img class="brand__mark" src="/assets/logo.svg" width="20" height="20" alt="">
+                                        <img class="brand__mark" src=(format!("/assets/logo.svg?v={ASSET_VERSION}")) width="20" height="20" alt="">
                                         <span class="brand__copy">
                                             <span class="brand__name">"journal"</span>
                                             <span class="brand__sub">"by prefill"</span>
@@ -641,8 +668,8 @@ async fn root(cx: &Cx, slot: Slot<'_>) -> Result<impl View> {
                                         <span class="rail-link__label">(ui::icon("today")) "Today"</span>
                                         <span class="rail-dot" aria-hidden="true"></span>
                                     </a>
-                                    <a class=(if settings_active { "rail-link rail-link--active" } else { "rail-link" }) href=(href!(crate::settings::settings)) aria-current=(settings_active.then_some("page"))>
-                                        <span class="rail-link__label">(ui::icon("key")) "Settings"</span>
+                                    <a class=(if settings_active { "rail-link rail-link--active" } else { "rail-link" }) href=(href!(crate::settings::settings)) aria-current=(settings_active.then_some("page")) data-open-settings="">
+                                        <span class="rail-link__label">(ui::icon("gear")) "Settings"</span>
                                     </a>
                                 </nav>
                                 <div class="rail__months">
@@ -676,13 +703,74 @@ async fn root(cx: &Cx, slot: Slot<'_>) -> Result<impl View> {
                         </aside>
                         <div class="workspace">
                             <main id="main" class="workspace__main">(slot)</main>
+                            <noscript>
+                                <div class="content">
+                                    <div class="content__inner">
+                                        (ui::flash(cx, "Your journal is end-to-end encrypted. Enable JavaScript to unlock and read it.", true))
+                                    </div>
+                                </div>
+                            </noscript>
                         </div>
                     </div>
+                    // Rendered once per signed-in page. The /settings page shows the same
+                    // panel inline instead of duplicating every form in a dialog.
+                    if path != "/settings" {
+                        <dialog class="modal modal--settings" id="settings-dialog" data-settings-dialog="" aria-labelledby="settings-dialog-title">
+                            <div class="modal__panel modal__panel--settings">
+                                <div class="modal__head">
+                                    <div>
+                                        <span class="eyebrow">"Account"</span>
+                                        <h2 id="settings-dialog-title">"Settings"</h2>
+                                    </div>
+                                    <button class="icon-button" type="button" data-settings-close="" aria-label="Close settings">(ui::icon("close"))</button>
+                                </div>
+                                (crate::settings::panel(user.as_ref().expect("app shell user"), settings_stats))
+                            </div>
+                        </dialog>
+                    }
+                    <dialog class="modal modal--vault" id="vault-dialog" data-vault-dialog="" aria-labelledby="vault-dialog-title">
+                        <div class="modal__panel">
+                            <div class="modal__head">
+                                <div>
+                                    <span class="eyebrow">"End-to-end encrypted"</span>
+                                    <h2 id="vault-dialog-title" data-vault-title="">"Unlock your journal"</h2>
+                                </div>
+                            </div>
+                            <p class="muted" data-vault-copy="">"Your entries are ciphertext on the server. Enter your vault passphrase to derive the key in this browser."</p>
+                            <p class="flash flash--error" data-vault-error="" hidden=""></p>
+                            <div class="vault-loading" data-vault-loading="">"Checking this browser's vault…"</div>
+                            <form class="auth-form" data-vault-unlock="" hidden="">
+                                <div class="field">
+                                    <label class="field__label" for="vault-unlock-passphrase">"Vault passphrase"</label>
+                                    <input class="input" id="vault-unlock-passphrase" type="password" autocomplete="current-password" maxlength="256" data-vault-passphrase="" required="">
+                                </div>
+                                <button class="btn btn--primary btn--block" type="submit">"Unlock journal"</button>
+                            </form>
+                            <form class="auth-form" data-vault-setup="" hidden="">
+                                <p class="small muted">"This account has no vault yet. Choose a vault passphrase different from your login password. The server stores only the wrapped key. If you lose this passphrase, the entries cannot be recovered."</p>
+                                <div class="field">
+                                    <label class="field__label" for="vault-setup-passphrase">"New vault passphrase"</label>
+                                    <input class="input" id="vault-setup-passphrase" type="password" autocomplete="new-password" minlength="8" maxlength="256" data-vault-setup-passphrase="" required="">
+                                </div>
+                                <div class="field">
+                                    <label class="field__label" for="vault-setup-confirm">"Confirm vault passphrase"</label>
+                                    <input class="input" id="vault-setup-confirm" type="password" autocomplete="new-password" minlength="8" maxlength="256" data-vault-setup-confirm="" required="">
+                                </div>
+                                <button class="btn btn--primary btn--block" type="submit">"Set up encryption"</button>
+                            </form>
+                            <div class="modal__foot">
+                                <span class="mono muted">"AES-256-GCM · PBKDF2-SHA256"</span>
+                                <form method="post" action=(href!(crate::auth::logout))>
+                                    <button class="btn btn--ghost btn--small" type="submit">"Sign out"</button>
+                                </form>
+                            </div>
+                        </div>
+                    </dialog>
                 } else {
                     <div class="guest-shell">
                         <header class="guest-header">
                             <a class="brand" href=(href!(home)) aria-label="Prefill Journal home">
-                                <img class="brand__mark" src="/assets/logo.svg" width="24" height="24" alt="">
+                                <img class="brand__mark" src=(format!("/assets/logo.svg?v={ASSET_VERSION}")) width="24" height="24" alt="">
                                 <span class="brand__copy">
                                     <span class="brand__name">"journal"</span>
                                     <span class="brand__sub">"by prefill"</span>

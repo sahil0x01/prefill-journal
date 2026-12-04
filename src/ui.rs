@@ -523,6 +523,7 @@ pub fn icon(name: &str) -> Unescaped<String> {
         "logout" => r#"<path d="M10 4H4v16h6M14 8l4 4-4 4M8 12h10"/>"#,
         "arrow-left" => r#"<path d="M19 12H5M11 6l-6 6 6 6"/>"#,
         "arrow-right" => r#"<path d="M4 12h16M13 5l7 7-7 7"/>"#,
+        "close" => r#"<path d="M6 6l12 12M18 6 6 18"/>"#,
         "download" => r#"<path d="M12 3v12M7 10l5 5 5-5M4 20h16"/>"#,
         "trash" => r#"<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/>"#,
         "check" => r#"<path d="m4 12 5 5L20 6"/>"#,

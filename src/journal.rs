@@ -417,7 +417,8 @@ pub async fn journal(cx: &Cx) -> Result<impl View> {
         feed_query = feed_query.filter(Entry::fields().created_at().ge(start));
         feed_query = feed_query.filter(Entry::fields().created_at().lt(end));
     }
-    let filtered_total = usize::try_from(count_query.count().exec(&mut db).await?).unwrap_or(usize::MAX);
+    let filtered_total =
+        usize::try_from(count_query.count().exec(&mut db).await?).unwrap_or(usize::MAX);
     let entries = feed_query
         .order_by(Entry::fields().created_at().desc())
         .limit(PAGE_SIZE)

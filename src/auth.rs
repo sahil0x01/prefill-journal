@@ -878,7 +878,9 @@ pub async fn reset(cx: &Cx, Form(form): Form<ResetForm>) -> Result<SeeOther> {
 
 #[cfg(test)]
 mod tests {
-    use super::{normalize_email, safe_token, valid_email, valid_password};
+    use super::{
+        hash_token, normalize_email, safe_token, valid_email, valid_password, valid_vault_setup,
+    };
 
     #[test]
     fn emails_are_trimmed_and_lowercased() {
@@ -908,5 +910,52 @@ mod tests {
         assert!(safe_token("0d40b9b5-4e1c-4f2f-9d2c-4610f4e1cf11"));
         assert!(!safe_token("token&next=https://example.com"));
         assert!(!safe_token(""));
+    }
+
+    #[test]
+    fn vault_setup_requires_a_bounded_wrapped_key() {
+        let salt = "AAAAAAAAAAAAAAAAAAAAAA==";
+        let iv = "AAAAAAAAAAAAAAAA";
+        let wrapped = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+        assert!(valid_vault_setup(
+            Some(salt),
+            Some(310_000),
+            Some(iv),
+            Some(wrapped)
+        ));
+        assert!(!valid_vault_setup(
+            None,
+            Some(310_000),
+            Some(iv),
+            Some(wrapped)
+        ));
+        assert!(!valid_vault_setup(
+            Some(salt),
+            Some(1_000),
+            Some(iv),
+            Some(wrapped)
+        ));
+        assert!(!valid_vault_setup(
+            Some(salt),
+            Some(310_000),
+            Some("short"),
+            Some(wrapped)
+        ));
+        assert!(!valid_vault_setup(
+            Some(salt),
+            Some(310_000),
+            Some(iv),
+            Some("plain")
+        ));
+    }
+
+    #[test]
+    fn tokens_are_hashed_not_stored_verbatim() {
+        let token = "0d40b9b5-4e1c-4f2f-9d2c-4610f4e1cf11";
+        let hash = hash_token(token);
+        assert_eq!(hash, hash_token(token));
+        assert_ne!(hash, token);
+        assert_eq!(hash.len(), 64);
+        assert!(hash.chars().all(|character| character.is_ascii_hexdigit()));
     }
 }

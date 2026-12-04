@@ -717,6 +717,26 @@ mod tests {
     }
 
     #[test]
+    fn local_day_boundaries_follow_the_offset() {
+        assert_eq!(local_day_index(0, 330), 0);
+        assert_eq!(local_day_index(0, -300), -1);
+        assert_eq!(local_day_start(0, 330), -19_800);
+        assert_eq!(local_day_start(0, -300), 18_000);
+        assert_eq!(local_day_index(local_day_start(12, 330), 330), 12);
+        assert_eq!(local_day_index(local_day_start(12, -300), -300), 12);
+    }
+
+    #[test]
+    fn month_bounds_respect_the_local_offset() {
+        let (start, end) = month_bounds("2026-01", 330).expect("january bounds");
+        assert_eq!(month_key(start - 1, 330), "2025-12");
+        assert_eq!(month_key(start, 330), "2026-01");
+        assert_eq!(month_key(end - 1, 330), "2026-01");
+        assert_eq!(month_key(end, 330), "2026-02");
+        assert_eq!(end - start, 31 * 86_400);
+    }
+
+    #[test]
     fn stats_count_entries_words_and_distinct_days() {
         let entries = vec![
             Entry {

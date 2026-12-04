@@ -377,18 +377,20 @@ pub(crate) async fn end_user_sessions(cx: &Cx, user_id: u64) -> Result<()> {
 }
 
 fn secure_cookies_for(app_url: &str, insecure: Option<&str>) -> bool {
-    if app_url
-        .trim()
-        .to_ascii_lowercase()
-        .starts_with("https://")
-    {
+    if app_url.trim().to_ascii_lowercase().starts_with("https://") {
         return true;
     }
-    matches!(insecure.map(str::trim), Some("0" | "false" | "FALSE" | "no" | "NO"))
+    matches!(
+        insecure.map(str::trim),
+        Some("0" | "false" | "FALSE" | "no" | "NO")
+    )
 }
 
 pub fn secure_cookies() -> bool {
-    secure_cookies_for(&app_url(), std::env::var("PREFILL_INSECURE_COOKIES").ok().as_deref())
+    secure_cookies_for(
+        &app_url(),
+        std::env::var("PREFILL_INSECURE_COOKIES").ok().as_deref(),
+    )
 }
 
 fn demo_override_enabled() -> bool {
@@ -434,7 +436,9 @@ fn refuse_demo_database(
     host: Option<&str>,
     allow_demo: bool,
 ) -> bool {
-    is_demo_database(database_url) && !allow_demo && (!is_loopback_url(app_url) || !is_loopback_host(host))
+    is_demo_database(database_url)
+        && !allow_demo
+        && (!is_loopback_url(app_url) || !is_loopback_host(host))
 }
 
 #[derive(Clone)]
@@ -1208,7 +1212,9 @@ pub async fn health(cx: &Cx) -> Result<Response> {
 
 #[cfg(test)]
 mod tests {
-    use super::origin_authority;
+    use super::{
+        RateLimiter, is_demo_database, origin_authority, refuse_demo_database, secure_cookies_for,
+    };
 
     #[test]
     fn origin_authority_keeps_the_host_and_port() {
@@ -1227,5 +1233,61 @@ mod tests {
         assert_eq!(origin_authority("null"), None);
         assert_eq!(origin_authority("file:///tmp/page.html"), None);
         assert_eq!(origin_authority("https:///path"), None);
+    }
+
+    #[test]
+    fn secure_cookies_never_weaken_https() {
+        assert!(secure_cookies_for("https://journal.example", Some("1")));
+        assert!(secure_cookies_for("HTTPS://journal.example", None));
+        assert!(!secure_cookies_for("http://127.0.0.1:3000", None));
+        assert!(!secure_cookies_for("http://127.0.0.1:3000", Some("1")));
+        assert!(secure_cookies_for("http://127.0.0.1:3000", Some("0")));
+    }
+
+    #[test]
+    fn demo_database_is_refused_off_localhost() {
+        assert!(refuse_demo_database(
+            "sqlite:prefill.db",
+            "https://journal.example",
+            Some("0.0.0.0"),
+            false,
+        ));
+        assert!(refuse_demo_database(
+            "sqlite:/srv/data/prefill.db",
+            "http://127.0.0.1:3000",
+            Some("0.0.0.0"),
+            false,
+        ));
+        assert!(!refuse_demo_database(
+            "sqlite:prefill.db",
+            "http://127.0.0.1:3000",
+            Some("127.0.0.1"),
+            false,
+        ));
+        assert!(!refuse_demo_database(
+            "sqlite:prefill.db",
+            "https://journal.example",
+            Some("0.0.0.0"),
+            true,
+        ));
+        assert!(!refuse_demo_database(
+            "postgres://user:pass@db/prefill.db",
+            "https://journal.example",
+            Some("0.0.0.0"),
+            false,
+        ));
+        assert!(is_demo_database("sqlite:./prefill.db?mode=rwc"));
+        assert!(!is_demo_database("sqlite:journal.db"));
+    }
+
+    #[test]
+    fn rate_limiter_blocks_then_clears() {
+        let limiter = RateLimiter::default();
+        assert!(limiter.allow("login:127.0.0.1", 2, 60));
+        assert!(limiter.allow("login:127.0.0.1", 2, 60));
+        assert!(!limiter.allow("login:127.0.0.1", 2, 60));
+        assert!(limiter.allow("login:127.0.0.2", 2, 60));
+        limiter.clear("login:127.0.0.1");
+        assert!(limiter.allow("login:127.0.0.1", 2, 60));
     }
 }

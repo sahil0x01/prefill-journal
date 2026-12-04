@@ -15,7 +15,7 @@ use topcoat::{
 
 use crate::{
     Entry, RateLimiter, Session, User, begin_session, current_user, db, end_session,
-    end_user_sessions, hash_password, now, rate_key, ui, verify_password,
+    end_user_sessions, hash_password, rate_key, ui, verify_password,
 };
 
 #[derive(Deserialize)]

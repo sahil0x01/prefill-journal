@@ -99,7 +99,7 @@ struct ResendQuery {
     error: Option<String>,
 }
 
-fn normalize_email(raw: &str) -> String {
+pub(crate) fn normalize_email(raw: &str) -> String {
     raw.trim().to_lowercase()
 }
 
@@ -146,7 +146,7 @@ fn base64_field(value: &str, min: usize, max: usize) -> bool {
             .all(|character| character.is_ascii_alphanumeric() || matches!(character, '+' | '/' | '='))
 }
 
-fn valid_vault_setup(
+pub(crate) fn valid_vault_setup(
     salt: Option<&str>,
     iterations: Option<i64>,
     iv: Option<&str>,

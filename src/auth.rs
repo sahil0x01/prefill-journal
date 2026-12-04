@@ -284,8 +284,8 @@ pub async fn login(cx: &Cx, Form(form): Form<LoginForm>) -> Result<SeeOther> {
         .exec(&mut db)
         .await?;
 
-    if let Some(user) = user
-        .filter(|user| user.verified && verify_password(&form.password, &user.password_hash))
+    if let Some(user) =
+        user.filter(|user| user.verified && verify_password(&form.password, &user.password_hash))
     {
         // Rotate the session on login so a pre-set cookie cannot be fixed
         // to the authenticated account.

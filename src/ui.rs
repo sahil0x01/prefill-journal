@@ -93,12 +93,12 @@ fn decode_entities(input: &str) -> String {
             .find(|(_, character)| *character == ';')
             .map(|(index, _)| index);
 
-        if let Some(end) = semicolon {
-            if let Some(decoded) = decode_entity(&after[1..end]) {
-                output.push(decoded);
-                rest = &after[end + 1..];
-                continue;
-            }
+        if let Some(end) = semicolon
+            && let Some(decoded) = decode_entity(&after[1..end])
+        {
+            output.push(decoded);
+            rest = &after[end + 1..];
+            continue;
         }
 
         output.push('&');
@@ -121,7 +121,6 @@ pub fn plain_text(input: &str) -> String {
                 inside_tag = false;
                 let name = tag
                     .trim_start_matches('/')
-                    .trim()
                     .split_whitespace()
                     .next()
                     .unwrap_or_default()
@@ -186,10 +185,8 @@ pub fn snippet(input: &str, max_characters: usize) -> String {
         .chars()
         .next()
         .is_some_and(|character| !character.is_whitespace());
-    if cut_splits_word {
-        if let Some((head, _)) = truncated.rsplit_once(' ') {
-            truncated = head;
-        }
+    if cut_splits_word && let Some((head, _)) = truncated.rsplit_once(' ') {
+        truncated = head;
     }
     format!("{truncated}…")
 }

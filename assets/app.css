@@ -196,13 +196,13 @@ img {
 }
 
 .brand__name {
-  font-size: 0.72rem;
+  font-size: 0.78rem;
   letter-spacing: 0.03em;
 }
 
 .brand__sub {
   color: var(--accent-dark);
-  font-size: 0.5rem;
+  font-size: 0.55rem;
   letter-spacing: 0.16em;
 }
 
@@ -225,7 +225,7 @@ img {
   color: var(--ink);
   background: transparent;
   font-family: var(--font-pixel);
-  font-size: 0.52rem;
+  font-size: 0.6rem;
   line-height: 1.5;
   text-decoration: none;
   text-transform: uppercase;
@@ -266,7 +266,7 @@ img {
   background: var(--paper-deep);
   color: var(--ink-soft);
   font-family: var(--font-pixel);
-  font-size: 0.44rem;
+  font-size: 0.5rem;
   line-height: 1.6;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -331,7 +331,7 @@ img {
   background: var(--paper-raised);
   box-shadow: var(--shadow-sm);
   font-family: var(--font-pixel);
-  font-size: 0.6rem;
+  font-size: 0.68rem;
   line-height: 1.5;
   text-align: center;
   text-decoration: none;
@@ -388,7 +388,7 @@ img {
 .btn--small {
   min-height: 34px;
   padding: 0.45rem 0.7rem;
-  font-size: 0.5rem;
+  font-size: 0.58rem;
 }
 
 .btn--block {
@@ -407,7 +407,7 @@ img {
   margin-bottom: 1rem;
   color: var(--accent-dark);
   font-family: var(--font-pixel);
-  font-size: 0.52rem;
+  font-size: 0.6rem;
   letter-spacing: 0.12em;
   line-height: 1.6;
   text-transform: uppercase;
@@ -593,7 +593,7 @@ img {
 
 .journal-preview__label {
   font-family: var(--font-pixel);
-  font-size: 0.45rem;
+  font-size: 0.5rem;
   letter-spacing: 0.1em;
   text-transform: uppercase;
 }
@@ -601,7 +601,7 @@ img {
 .journal-preview__title {
   margin: 1rem 0 0.4rem;
   font-family: var(--font-pixel);
-  font-size: 0.8rem;
+  font-size: 0.85rem;
   line-height: 1.7;
   text-transform: uppercase;
 }
@@ -710,7 +710,7 @@ img {
 .stat__label {
   color: var(--ink-soft);
   font-family: var(--font-pixel);
-  font-size: 0.45rem;
+  font-size: 0.52rem;
   line-height: 1.6;
   text-transform: uppercase;
 }
@@ -741,7 +741,7 @@ img {
 .recent-list a {
   display: block;
   font-family: var(--font-pixel);
-  font-size: 0.68rem;
+  font-size: 0.72rem;
   line-height: 1.7;
   text-decoration: none;
 }
@@ -824,7 +824,16 @@ img {
   gap: 0.75rem;
 }
 
-.search-form .input {
+.search-form label {
+  display: block;
+  margin-bottom: 0.45rem;
+  font-family: var(--font-pixel);
+  font-size: 0.58rem;
+  line-height: 1.7;
+  text-transform: uppercase;
+}
+
+.input {
   flex: 1;
 }
 
@@ -858,7 +867,7 @@ img {
   display: block;
   color: var(--ink);
   font-family: var(--font-pixel);
-  font-size: 0.78rem;
+  font-size: 0.82rem;
   line-height: 1.7;
   text-decoration: none;
   overflow-wrap: anywhere;
@@ -895,7 +904,7 @@ img {
 
 .entry-card__actions a {
   font-family: var(--font-pixel);
-  font-size: 0.42rem;
+  font-size: 0.52rem;
   text-transform: uppercase;
 }
 
@@ -945,7 +954,7 @@ img {
   display: inline-block;
   margin-bottom: 1.5rem;
   font-family: var(--font-pixel);
-  font-size: 0.5rem;
+  font-size: 0.6rem;
   text-transform: uppercase;
 }
 
@@ -1171,7 +1180,7 @@ textarea::placeholder {
   color: var(--ink);
   background: var(--paper-raised);
   font-family: var(--font-pixel);
-  font-size: 0.52rem;
+  font-size: 0.58rem;
   line-height: 1;
   cursor: pointer;
 }
@@ -1310,7 +1319,7 @@ textarea::placeholder {
 
 .editor-footer__words {
   font-family: var(--font-pixel);
-  font-size: 0.45rem;
+  font-size: 0.52rem;
   text-transform: uppercase;
 }
 
@@ -1371,7 +1380,7 @@ textarea::placeholder {
   margin-bottom: 1rem;
   color: var(--accent-bright);
   font-family: var(--font-pixel);
-  font-size: 0.48rem;
+  font-size: 0.52rem;
   letter-spacing: 0.1em;
   text-transform: uppercase;
 }
@@ -1449,7 +1458,7 @@ textarea::placeholder {
 .account-list dt {
   color: var(--ink-faint);
   font-family: var(--font-pixel);
-  font-size: 0.46rem;
+  font-size: 0.52rem;
   line-height: 1.8;
   text-transform: uppercase;
 }

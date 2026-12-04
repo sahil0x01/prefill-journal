@@ -11,9 +11,7 @@ use topcoat::{
     view::{View, ViewExt, view},
 };
 
-use crate::{
-    Entry, SessionStore, User, current_user, db, hash_password, ui, verify_password,
-};
+use crate::{Entry, SessionStore, User, current_user, db, hash_password, ui, verify_password};
 
 #[derive(Deserialize)]
 struct PasswordForm {
@@ -56,7 +54,11 @@ pub async fn settings(cx: &Cx) -> Result<impl View> {
     let count_label = format!(
         "{} {} · {} words",
         stats.entries,
-        if stats.entries == 1 { "entry" } else { "entries" },
+        if stats.entries == 1 {
+            "entry"
+        } else {
+            "entries"
+        },
         stats.words
     );
 

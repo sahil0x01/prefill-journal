@@ -174,13 +174,12 @@ async fn send_reset_email(cx: &Cx, email: &str, token: &str) -> Result<()> {
 #[page("/login", with(Metadata::new().title("Log in — Prefill Journal")))]
 pub async fn login_page(cx: &Cx) -> Result<impl View> {
     let query = topcoat::router::query_params::<LoginQuery>(cx).ok();
-    let registered = query
-        .as_ref()
-        .and_then(|query| query.registered)
-        .is_some();
+    let registered = query.as_ref().and_then(|query| query.registered).is_some();
     let password_reset = query.as_ref().and_then(|query| query.reset).is_some();
     let error = match query.as_ref().and_then(|query| query.error.as_deref()) {
-        Some("mail") => "Your account exists, but the verification email could not be sent. Try resending it from the link below.",
+        Some("mail") => {
+            "Your account exists, but the verification email could not be sent. Try resending it from the link below."
+        }
         Some(_) => "That email and password do not match a verified account.",
         None => "",
     };
@@ -601,14 +600,10 @@ pub async fn reset(cx: &Cx, Form(form): Form<ResetForm>) -> Result<SeeOther> {
         return Ok(see_other("/reset?error=invalid"));
     }
     if !valid_password(&form.password) {
-        return Ok(see_other(format!(
-            "/reset?error=short{token_suffix}"
-        )));
+        return Ok(see_other(format!("/reset?error=short{token_suffix}")));
     }
     if form.password != form.confirm_password {
-        return Ok(see_other(format!(
-            "/reset?error=match{token_suffix}"
-        )));
+        return Ok(see_other(format!("/reset?error=match{token_suffix}")));
     }
 
     let mut db = db(cx);

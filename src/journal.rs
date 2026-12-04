@@ -192,12 +192,7 @@ pub async fn journal(cx: &Cx) -> Result<impl View> {
     };
 
     let query = topcoat::router::query_params::<ListQuery>(cx)?;
-    let query_text = query
-        .q
-        .as_deref()
-        .unwrap_or_default()
-        .trim()
-        .to_owned();
+    let query_text = query.q.as_deref().unwrap_or_default().trim().to_owned();
     let deleted = query.deleted.is_some();
 
     let mut db = db(cx);
@@ -218,7 +213,11 @@ pub async fn journal(cx: &Cx) -> Result<impl View> {
     let count_label = format!(
         "{} {} · {} words",
         stats.entries,
-        if stats.entries == 1 { "entry" } else { "entries" },
+        if stats.entries == 1 {
+            "entry"
+        } else {
+            "entries"
+        },
         stats.words
     );
 
@@ -308,10 +307,7 @@ pub async fn edit_entry(cx: &Cx) -> Result<impl View> {
     let Some(user) = current_user(cx).await? else {
         return Ok(ui::login_required(cx).boxed());
     };
-    let id = required_id(
-        topcoat::router::query_params::<IdQuery>(cx)?
-            .id,
-    )?;
+    let id = required_id(topcoat::router::query_params::<IdQuery>(cx)?.id)?;
     let Some(entry) = owned_entry(cx, &user, id).await? else {
         return Ok(missing_entry_view(cx).boxed());
     };
@@ -405,10 +401,7 @@ pub async fn delete_entry_page(cx: &Cx) -> Result<impl View> {
     let Some(user) = current_user(cx).await? else {
         return Ok(ui::login_required(cx).boxed());
     };
-    let id = required_id(
-        topcoat::router::query_params::<IdQuery>(cx)?
-            .id,
-    )?;
+    let id = required_id(topcoat::router::query_params::<IdQuery>(cx)?.id)?;
     let Some(entry) = owned_entry(cx, &user, id).await? else {
         return Ok(missing_entry_view(cx).boxed());
     };

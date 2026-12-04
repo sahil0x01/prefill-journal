@@ -11,8 +11,24 @@ use crate::{Entry, now};
 
 static ALLOWED_TAGS: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
     HashSet::from([
-        "p", "br", "strong", "em", "s", "code", "pre", "blockquote", "ul", "ol", "li", "h1", "h2",
-        "h3", "h4", "h5", "h6", "hr",
+        "p",
+        "br",
+        "strong",
+        "em",
+        "s",
+        "code",
+        "pre",
+        "blockquote",
+        "ul",
+        "ol",
+        "li",
+        "h1",
+        "h2",
+        "h3",
+        "h4",
+        "h5",
+        "h6",
+        "hr",
     ])
 });
 
@@ -326,7 +342,8 @@ mod tests {
 
     #[test]
     fn sanitizer_keeps_editor_markup() {
-        let html = "<h2>Notes</h2><p><strong>Bold</strong> and <em>italic</em></p><ul><li>one</li></ul>";
+        let html =
+            "<h2>Notes</h2><p><strong>Bold</strong> and <em>italic</em></p><ul><li>one</li></ul>";
         assert_eq!(sanitize_html(html), html);
     }
 
@@ -339,14 +356,20 @@ mod tests {
 
     #[test]
     fn words_come_from_visible_text() {
-        assert_eq!(plain_text("<p>Hello&nbsp;<strong>world</strong>!</p>"), "Hello world!");
+        assert_eq!(
+            plain_text("<p>Hello&nbsp;<strong>world</strong>!</p>"),
+            "Hello world!"
+        );
         assert_eq!(word_count("<p>One two <em>three</em></p>"), 3);
         assert_eq!(word_count("&lt;not a tag&gt;"), 3);
     }
 
     #[test]
     fn snippets_stop_on_a_word_boundary() {
-        assert_eq!(snippet("<p>The quick brown fox jumps</p>", 15), "The quick brown…");
+        assert_eq!(
+            snippet("<p>The quick brown fox jumps</p>", 15),
+            "The quick brown…"
+        );
         assert_eq!(snippet("<p>Short</p>", 20), "Short");
     }
 

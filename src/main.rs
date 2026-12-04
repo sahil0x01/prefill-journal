@@ -287,7 +287,10 @@ const SECURITY_HEADERS: [(&str, &str); 7] = [
     ("content-security-policy", CONTENT_SECURITY_POLICY),
     ("cross-origin-opener-policy", "same-origin"),
     ("cross-origin-resource-policy", "same-origin"),
-    ("permissions-policy", "camera=(), geolocation=(), microphone=()"),
+    (
+        "permissions-policy",
+        "camera=(), geolocation=(), microphone=()",
+    ),
     ("referrer-policy", "same-origin"),
     ("x-content-type-options", "nosniff"),
     ("x-frame-options", "DENY"),
@@ -638,7 +641,10 @@ mod tests {
             origin_authority("https://example.com:8443/path?q=1"),
             Some("example.com:8443")
         );
-        assert_eq!(origin_authority("http://127.0.0.1:3000"), Some("127.0.0.1:3000"));
+        assert_eq!(
+            origin_authority("http://127.0.0.1:3000"),
+            Some("127.0.0.1:3000")
+        );
     }
 
     #[test]

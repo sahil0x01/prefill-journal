@@ -99,9 +99,15 @@
       },
     });
 
+    element.dataset.ready = "1";
+
     var toolbar = document.querySelector(".editor-toolbar");
     if (toolbar) {
       toolbar.querySelectorAll("[data-editor-command]").forEach(function (button) {
+        // Keep the caret in the document while a toolbar button is pressed.
+        button.addEventListener("mousedown", function (event) {
+          event.preventDefault();
+        });
         button.addEventListener("click", function () {
           var command = button.dataset.editorCommand;
           if (!command || !editor.commands[command]) {
@@ -124,6 +130,7 @@
                 : "false",
             );
           }
+          editor.commands.focus();
         });
       });
     }

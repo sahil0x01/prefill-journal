@@ -42,6 +42,19 @@ async fn main() {
     let database_url =
         std::env::var("DATABASE_URL").unwrap_or_else(|_| "sqlite:prefill.db".to_string());
 
+    if refuse_demo_database(
+        &database_url,
+        &app_url(),
+        std::env::var("HOST").ok().as_deref(),
+        demo_override_enabled(),
+    ) {
+        panic!(
+            "refusing to start with the committed demo database outside local mode; \
+             set DATABASE_URL to a real database or set PREFILL_ALLOW_DEMO_DB=1 \
+             if you really want to use the demo fixture"
+        );
+    }
+
     let mut db = Db::builder()
         .models(toasty::models!(crate::*))
         .connect(&database_url)
@@ -363,12 +376,62 @@ pub(crate) async fn end_user_sessions(cx: &Cx, user_id: u64) -> Result<()> {
     Ok(())
 }
 
-pub fn secure_cookies() -> bool {
-    match std::env::var("PREFILL_INSECURE_COOKIES") {
-        Ok(value) if matches!(value.trim(), "1" | "true" | "TRUE" | "yes") => false,
-        Ok(value) if matches!(value.trim(), "0" | "false" | "FALSE" | "no") => true,
-        _ => app_url().starts_with("https://"),
+fn secure_cookies_for(app_url: &str, insecure: Option<&str>) -> bool {
+    if app_url
+        .trim()
+        .to_ascii_lowercase()
+        .starts_with("https://")
+    {
+        return true;
     }
+    matches!(insecure.map(str::trim), Some("0" | "false" | "FALSE" | "no" | "NO"))
+}
+
+pub fn secure_cookies() -> bool {
+    secure_cookies_for(&app_url(), std::env::var("PREFILL_INSECURE_COOKIES").ok().as_deref())
+}
+
+fn demo_override_enabled() -> bool {
+    matches!(
+        std::env::var("PREFILL_ALLOW_DEMO_DB").ok().as_deref(),
+        Some("1" | "true" | "TRUE" | "yes" | "YES")
+    )
+}
+
+fn is_demo_database(database_url: &str) -> bool {
+    let path = database_url.strip_prefix("sqlite:").unwrap_or(database_url);
+    let path = path.split('?').next().unwrap_or(path);
+    path.rsplit('/').next().unwrap_or(path) == "prefill.db"
+}
+
+fn authority_host(authority: &str) -> &str {
+    match authority.strip_prefix('[') {
+        Some(rest) => rest.split(']').next().unwrap_or_default(),
+        None => authority.split(':').next().unwrap_or_default(),
+    }
+}
+
+fn is_loopback_host(host: Option<&str>) -> bool {
+    match host.map(str::trim) {
+        None | Some("") => true,
+        Some(host) => matches!(
+            authority_host(host).to_ascii_lowercase().as_str(),
+            "localhost" | "127.0.0.1" | "::1"
+        ),
+    }
+}
+
+fn is_loopback_url(url: &str) -> bool {
+    origin_authority(url).is_some_and(|authority| is_loopback_host(Some(authority)))
+}
+
+fn refuse_demo_database(
+    database_url: &str,
+    app_url: &str,
+    host: Option<&str>,
+    allow_demo: bool,
+) -> bool {
+    is_demo_database(database_url) && !allow_demo && (!is_loopback_url(app_url) || !is_loopback_host(host))
 }
 
 #[derive(Clone)]

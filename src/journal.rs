@@ -234,16 +234,26 @@ fn missing_entry_view<'a>(cx: &'a Cx) -> BoxView<'a> {
     .boxed()
 }
 
-fn entry_editor<'a>(
-    cx: &'a Cx,
+struct EditorDraft<'a> {
     entry_id: Option<u64>,
     created_at: Option<i64>,
-    title: &str,
-    content: &str,
+    title: &'a str,
+    content: &'a str,
     encrypted: bool,
-    error: &str,
+    error: &'a str,
     offset_minutes: i32,
-) -> BoxView<'a> {
+}
+
+fn entry_editor<'a>(cx: &'a Cx, draft: EditorDraft<'_>) -> BoxView<'a> {
+    let EditorDraft {
+        entry_id,
+        created_at,
+        title,
+        content,
+        encrypted,
+        error,
+        offset_minutes,
+    } = draft;
     let is_edit = entry_id.is_some();
     let title = title.to_owned();
     let content = content.to_owned();
@@ -396,7 +406,6 @@ pub async fn journal(cx: &Cx) -> Result<impl View> {
         .filter(|(created_at, _)| matches_range(*created_at, range))
         .copied()
         .collect();
-    let filtered_total = filtered_meta.len();
     let stats = ui::stats_from_meta(&filtered_meta, offset_minutes);
 
     let mut db = db(cx);
@@ -405,6 +414,13 @@ pub async fn journal(cx: &Cx) -> Result<impl View> {
         feed_query = feed_query.filter(Entry::fields().created_at().ge(start));
         feed_query = feed_query.filter(Entry::fields().created_at().lt(end));
     }
+    let filtered_total = usize::try_from(
+        feed_query
+            .count()
+            .exec(&mut db)
+            .await?,
+    )
+    .unwrap_or(usize::MAX);
     let entries = feed_query
         .order_by(Entry::fields().created_at().desc())
         .limit(PAGE_SIZE)
@@ -440,12 +456,11 @@ pub async fn journal(cx: &Cx) -> Result<impl View> {
         .unwrap_or_else(|| period.label().to_owned());
     let eyebrow = if month.is_some() { "Month" } else { "Timeline" };
     let mut chip_months: Vec<ui::MonthBucket> = months.iter().take(3).cloned().collect();
-    if let Some(month) = &month {
-        if !chip_months.iter().any(|bucket| &bucket.key == month) {
-            if let Some(bucket) = months.iter().find(|bucket| &bucket.key == month) {
-                chip_months.push(bucket.clone());
-            }
-        }
+    if let Some(month) = &month
+        && !chip_months.iter().any(|bucket| &bucket.key == month)
+        && let Some(bucket) = months.iter().find(|bucket| &bucket.key == month)
+    {
+        chip_months.push(bucket.clone());
     }
     let has_previous = page > 1;
     let has_next = page * PAGE_SIZE < filtered_total;
@@ -523,7 +538,7 @@ pub async fn journal(cx: &Cx) -> Result<impl View> {
                             } else if period != Period::All {
                                 <h2>"Nothing in this window"</h2>
                                 <p>"No entries in this range. Your older pages are still here."</p>
-                                <a class="btn" href=(href!(crate::journal::journal))>"See all entries"</a>
+                                <a class="btn" href="/journal?period=all">"See all entries"</a>
                             } else {
                                 <h2>"No entries yet"</h2>
                                 <p>"Your first page is one sentence away."</p>
@@ -568,7 +583,19 @@ pub async fn new_entry(cx: &Cx) -> Result<impl View> {
             .and_then(|query| query.error.clone())
             .as_deref(),
     );
-    Ok(entry_editor(cx, None, None, "", "", true, error, offset_minutes).boxed())
+    Ok(entry_editor(
+        cx,
+        EditorDraft {
+            entry_id: None,
+            created_at: None,
+            title: "",
+            content: "",
+            encrypted: false,
+            error,
+            offset_minutes,
+        },
+    )
+    .boxed())
 }
 
 #[route(POST "/journal")]
@@ -621,13 +648,15 @@ pub async fn edit_entry(cx: &Cx) -> Result<impl View> {
 
     Ok(entry_editor(
         cx,
-        Some(entry.id),
-        Some(entry.created_at),
-        &entry.title,
-        &content,
-        entry.encrypted,
-        error,
-        offset_minutes,
+        EditorDraft {
+            entry_id: Some(entry.id),
+            created_at: Some(entry.created_at),
+            title: &entry.title,
+            content: &content,
+            encrypted: entry.encrypted,
+            error,
+            offset_minutes,
+        },
     )
     .boxed())
 }
@@ -858,11 +887,11 @@ pub async fn api_entries(cx: &Cx) -> Result<Response> {
 
     let mut db = db(cx);
     let mut entries_query = Entry::filter(Entry::fields().user_id().eq(user.id));
-    if query.all.is_none() {
-        if let Some((start, end)) = range_for(month.as_deref(), period, offset_minutes) {
-            entries_query = entries_query.filter(Entry::fields().created_at().ge(start));
-            entries_query = entries_query.filter(Entry::fields().created_at().lt(end));
-        }
+    if query.all.is_none()
+        && let Some((start, end)) = range_for(month.as_deref(), period, offset_minutes)
+    {
+        entries_query = entries_query.filter(Entry::fields().created_at().ge(start));
+        entries_query = entries_query.filter(Entry::fields().created_at().lt(end));
     }
     let entries = entries_query
         .order_by(Entry::fields().created_at().desc())

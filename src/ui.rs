@@ -4,7 +4,8 @@ use std::sync::LazyLock;
 use time::OffsetDateTime;
 use time::format_description::FormatItem;
 use time::macros::format_description;
-use topcoat::view::{View, view};
+use topcoat::context::Cx;
+use topcoat::view::{BoxView, View, ViewExt, view};
 
 use crate::{Entry, now};
 
@@ -253,7 +254,7 @@ pub fn stats(entries: &[Entry]) -> Stats {
     }
 }
 
-pub fn flash(message: &str, is_error: bool) -> impl View {
+pub fn flash<'a>(cx: &'a Cx, message: &str, is_error: bool) -> BoxView<'a> {
     let class = if is_error {
         "flash flash--error"
     } else {
@@ -265,9 +266,10 @@ pub fn flash(message: &str, is_error: bool) -> impl View {
     view! {
         <p class=(class) role=(role)>(message)</p>
     }
+    .boxed()
 }
 
-pub fn login_required() -> impl View {
+pub fn login_required<'a>(cx: &'a Cx) -> BoxView<'a> {
     view! {
         <section class="status-card">
             <div class="status-card__mark" aria-hidden="true">"→"</div>
@@ -280,9 +282,10 @@ pub fn login_required() -> impl View {
             </div>
         </section>
     }
+    .boxed()
 }
 
-pub fn entry_card(entry: &Entry) -> impl View {
+pub fn entry_card<'a>(cx: &'a Cx, entry: &Entry) -> BoxView<'a> {
     let title = entry.title.clone();
     let snippet = snippet(&entry.content, 150);
     let words = word_count(&entry.content);
@@ -311,6 +314,7 @@ pub fn entry_card(entry: &Entry) -> impl View {
             </div>
         </article>
     }
+    .boxed()
 }
 
 #[cfg(test)]

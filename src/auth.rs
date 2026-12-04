@@ -198,10 +198,10 @@ pub async fn login_page(cx: &Cx) -> Result<impl View> {
                 <h1>"Log in"</h1>
                 <p class="lede">"Pick up where you left off."</p>
                 if !notice.is_empty() {
-                    (ui::flash(notice, false))
+                    (ui::flash(cx, notice, false))
                 }
                 if !error.is_empty() {
-                    (ui::flash(error, true))
+                    (ui::flash(cx, error, true))
                 }
                 <form method="post" action=(href!(crate::auth::login))>
                     <div class="field">
@@ -220,7 +220,7 @@ pub async fn login_page(cx: &Cx) -> Result<impl View> {
                     <p>"New here? " <a href=(href!(crate::auth::register_page))>"Create an account"</a>"."</p>
                 </div>
             </section>
-            (auth_aside("Field note // 011", "“Write it down before it becomes a blur.”"))
+            (auth_aside(cx, "Field note // 011", "“Write it down before it becomes a blur.”"))
         </div>
     })
 }
@@ -247,7 +247,7 @@ pub async fn register_page(cx: &Cx) -> Result<impl View> {
                 <h1>"Create your account"</h1>
                 <p class="lede">"One account, a private place for your words."</p>
                 if !error.is_empty() {
-                    (ui::flash(error, true))
+                    (ui::flash(cx, error, true))
                 }
                 <form method="post" action=(href!(crate::auth::register))>
                     <div class="field">
@@ -270,7 +270,7 @@ pub async fn register_page(cx: &Cx) -> Result<impl View> {
                     <p>"Already have an account? " <a href=(href!(crate::auth::login_page))>"Log in"</a>"."</p>
                 </div>
             </section>
-            (auth_aside("Field note // 001", "“The first page is the hardest. Start anywhere.”"))
+            (auth_aside(cx, "Field note // 001", "“The first page is the hardest. Start anywhere.”"))
         </div>
     })
 }
@@ -426,10 +426,10 @@ pub async fn resend_page(cx: &Cx) -> Result<impl View> {
                 <h1>"Resend the link"</h1>
                 <p class="lede">"Enter the email you registered with. If the account is waiting for verification, we will send a fresh link."</p>
                 if sent {
-                    (ui::flash("If the account is unverified, a new verification email is on its way.", false))
+                    (ui::flash(cx, "If the account is unverified, a new verification email is on its way.", false))
                 }
                 if error {
-                    (ui::flash("The email could not be sent right now. Please try again.", true))
+                    (ui::flash(cx, "The email could not be sent right now. Please try again.", true))
                 }
                 <form method="post" action=(href!(crate::auth::resend_verification))>
                     <div class="field">
@@ -442,7 +442,7 @@ pub async fn resend_page(cx: &Cx) -> Result<impl View> {
                     <p><a href=(href!(crate::auth::login_page))>"Back to log in"</a></p>
                 </div>
             </section>
-            (auth_aside("Field note // 404", "“A lost key is not a lost door.”"))
+            (auth_aside(cx, "Field note // 404", "“A lost key is not a lost door.”"))
         </div>
     })
 }
@@ -488,7 +488,7 @@ pub async fn forgot_page(cx: &Cx) -> Result<impl View> {
                 <h1>"Forgot password"</h1>
                 <p class="lede">"We will email you a one-hour link to choose a new password."</p>
                 if sent {
-                    (ui::flash("If that email exists, a reset link has been sent. Check your inbox.", false))
+                    (ui::flash(cx, "If that email exists, a reset link has been sent. Check your inbox.", false))
                 }
                 <form method="post" action=(href!(crate::auth::forgot))>
                     <div class="field">
@@ -501,7 +501,7 @@ pub async fn forgot_page(cx: &Cx) -> Result<impl View> {
                     <p><a href=(href!(crate::auth::login_page))>"Back to log in"</a></p>
                 </div>
             </section>
-            (auth_aside("Field note // 025", "“Some pages need to be rewritten.”"))
+            (auth_aside(cx, "Field note // 025", "“Some pages need to be rewritten.”"))
         </div>
     })
 }
@@ -563,7 +563,7 @@ pub async fn reset_page(cx: &Cx) -> Result<impl View> {
                 <h1>"Choose a new password"</h1>
                 <p class="lede">"The reset link works once and expires after one hour."</p>
                 if !error.is_empty() {
-                    (ui::flash(error, true))
+                    (ui::flash(cx, error, true))
                 }
                 <form method="post" action=(href!(crate::auth::reset))>
                     <input type="hidden" name="token" value=(token)>
@@ -582,7 +582,7 @@ pub async fn reset_page(cx: &Cx) -> Result<impl View> {
                     <p><a href=(href!(crate::auth::login_page))>"Back to log in"</a></p>
                 </div>
             </section>
-            (auth_aside("Field note // 025", "“Some pages need to be rewritten.”"))
+            (auth_aside(cx, "Field note // 025", "“Some pages need to be rewritten.”"))
         </div>
     }.boxed())
 }

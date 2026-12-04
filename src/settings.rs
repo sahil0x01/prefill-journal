@@ -31,7 +31,7 @@ struct SettingsQuery {
 #[page("/settings", with(Metadata::new().title("Settings — Prefill Journal")))]
 pub async fn settings(cx: &Cx) -> Result<impl View> {
     let Some(user) = current_user(cx).await? else {
-        return Ok(ui::login_required().boxed());
+        return Ok(ui::login_required(cx).boxed());
     };
 
     let query = topcoat::router::query_params::<SettingsQuery>(cx)?;
@@ -70,7 +70,7 @@ pub async fn settings(cx: &Cx) -> Result<impl View> {
             <a class="btn" href=(href!(crate::journal::journal))>"Back to journal"</a>
         </section>
         if saved {
-            (ui::flash("Password updated.", false))
+            (ui::flash(cx, "Password updated.", false))
         }
         <div class="settings-grid">
             <section class="panel">
@@ -91,7 +91,7 @@ pub async fn settings(cx: &Cx) -> Result<impl View> {
             <section class="panel">
                 <h2>"Change password"</h2>
                 if !error.is_empty() {
-                    (ui::flash(error, true))
+                    (ui::flash(cx, error, true))
                 }
                 <form method="post" action=(href!(crate::settings::change_password))>
                     <div class="field">

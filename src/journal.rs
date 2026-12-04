@@ -88,7 +88,7 @@ async fn owned_entry(cx: &Cx, user: &User, id: u64) -> Result<Option<Entry>> {
     Ok((entry.user_id == user.id).then_some(entry))
 }
 
-fn missing_entry_view() -> impl View {
+fn missing_entry_view(cx) -> impl View {
     view! {
         <section class="status-card">
             <div class="status-card__mark status-card__mark--error" aria-hidden="true">"!"</div>
@@ -100,7 +100,7 @@ fn missing_entry_view() -> impl View {
     }
 }
 
-fn entry_editor(entry_id: Option<u64>, title: &str, content: &str, error: &str) -> impl View {
+fn entry_editor(cx, entry_id: Option<u64>, title: &str, content: &str, error: &str) -> impl View {
     let is_edit = entry_id.is_some();
     let title = title.to_owned();
     let content = content.to_owned();
@@ -126,7 +126,7 @@ fn entry_editor(entry_id: Option<u64>, title: &str, content: &str, error: &str) 
                 </div>
             </div>
             if !error.is_empty() {
-                (ui::flash(&error, true))
+                (ui::flash(cx, &error, true))
             }
             <form method="post" action=(action) id="entry-form" class="editor-form">
                 <input type="hidden" name="id" value=(id_string)>
@@ -164,7 +164,7 @@ fn entry_editor(entry_id: Option<u64>, title: &str, content: &str, error: &str) 
                     <span>"Tip: Ctrl+B for bold, Ctrl+I for italic."</span>
                 </div>
                 <noscript>
-                    (ui::flash("The rich-text editor needs JavaScript. Your existing text is preserved, but it cannot be changed without it.", true))
+                    (ui::flash(cx, "The rich-text editor needs JavaScript. Your existing text is preserved, but it cannot be changed without it.", true))
                 </noscript>
                 <div class="form-actions">
                     <button class="btn btn--primary" type="submit">"Save entry"</button>
@@ -180,7 +180,7 @@ fn entry_editor(entry_id: Option<u64>, title: &str, content: &str, error: &str) 
 #[page("/journal", with(Metadata::new().title("Journal — Prefill Journal")))]
 pub async fn journal(cx: &Cx) -> Result<impl View> {
     let Some(user) = current_user(cx).await? else {
-        return Ok(ui::login_required().boxed());
+        return Ok(ui::login_required(cx).boxed());
     };
 
     let query = topcoat::router::query_params::<ListQuery>(cx)?;
@@ -224,7 +224,7 @@ pub async fn journal(cx: &Cx) -> Result<impl View> {
             <a class="btn btn--primary" href=(href!(crate::journal::new_entry))>"New entry"</a>
         </section>
         if deleted {
-            (ui::flash("Entry deleted. That page is gone for good.", false))
+            (ui::flash(cx, "Entry deleted. That page is gone for good.", false))
         }
         <div class="journal-toolbar">
             <form class="search-form" method="get" action=(href!(crate::journal::journal)) role="search">
@@ -252,7 +252,7 @@ pub async fn journal(cx: &Cx) -> Result<impl View> {
         } else {
             <div class="entry-grid">
                 for entry in &entries {
-                    (ui::entry_card(entry))
+                    (ui::entry_card(cx, entry))
                 }
             </div>
         }
@@ -263,9 +263,9 @@ pub async fn journal(cx: &Cx) -> Result<impl View> {
 #[page("/journal/new", with(Metadata::new().title("New entry — Prefill Journal")))]
 pub async fn new_entry(cx: &Cx) -> Result<impl View> {
     if current_user(cx).await?.is_none() {
-        return Ok(ui::login_required().boxed());
+        return Ok(ui::login_required(cx).boxed());
     }
-    Ok(entry_editor(None, "", "", "").boxed())
+    Ok(entry_editor(cx, None, "", "", "").boxed())
 }
 
 #[route(POST "/journal")]
@@ -276,7 +276,7 @@ pub async fn create(cx: &Cx, Form(form): Form<NewEntryForm>) -> Result<Response>
 
     if let Some(error) = validate_entry(&form.title, &form.content) {
         let content = ui::sanitize_html(&form.content);
-        let view = entry_editor(None, &form.title, &content, error);
+        let view = entry_editor(cx, None, &form.title, &content, error);
         return Ok(view.first().await?.into_response(cx)?);
     }
 
@@ -298,18 +298,18 @@ pub async fn create(cx: &Cx, Form(form): Form<NewEntryForm>) -> Result<Response>
 #[page("/journal/edit", with(Metadata::new().title("Edit entry — Prefill Journal")))]
 pub async fn edit_entry(cx: &Cx) -> Result<impl View> {
     let Some(user) = current_user(cx).await? else {
-        return Ok(ui::login_required().boxed());
+        return Ok(ui::login_required(cx).boxed());
     };
     let id = required_id(
         topcoat::router::query_params::<IdQuery>(cx)?
             .id,
     )?;
     let Some(entry) = owned_entry(cx, &user, id).await? else {
-        return Ok(missing_entry_view().boxed());
+        return Ok(missing_entry_view(cx).boxed());
     };
     let content = ui::sanitize_html(&entry.content);
 
-    Ok(entry_editor(Some(entry.id), &entry.title, &content, "").boxed())
+    Ok(entry_editor(cx, Some(entry.id), &entry.title, &content, "").boxed())
 }
 
 #[route(POST "/journal/edit")]
@@ -324,7 +324,7 @@ pub async fn update(cx: &Cx, Form(form): Form<EditEntryForm>) -> Result<Response
 
     if let Some(error) = validate_entry(&form.title, &form.content) {
         let content = ui::sanitize_html(&form.content);
-        let view = entry_editor(Some(entry.id), &form.title, &content, error);
+        let view = entry_editor(cx, Some(entry.id), &form.title, &content, error);
         return Ok(view.first().await?.into_response(cx)?);
     }
 
@@ -342,12 +342,12 @@ pub async fn update(cx: &Cx, Form(form): Form<EditEntryForm>) -> Result<Response
 #[page("/journal/view", with(Metadata::new().title("Entry — Prefill Journal")))]
 pub async fn view_entry(cx: &Cx) -> Result<impl View> {
     let Some(user) = current_user(cx).await? else {
-        return Ok(ui::login_required().boxed());
+        return Ok(ui::login_required(cx).boxed());
     };
     let query = topcoat::router::query_params::<ViewQuery>(cx)?;
     let id = required_id(query.id)?;
     let Some(entry) = owned_entry(cx, &user, id).await? else {
-        return Ok(missing_entry_view().boxed());
+        return Ok(missing_entry_view(cx).boxed());
     };
 
     let content = ui::sanitize_html(&entry.content);
@@ -368,10 +368,10 @@ pub async fn view_entry(cx: &Cx) -> Result<impl View> {
         <article class="entry-detail">
             <a class="back-link" href=(href!(crate::journal::journal))>"← Back to journal"</a>
             if created {
-                (ui::flash("Entry created. It is yours to keep.", false))
+                (ui::flash(cx, "Entry created. It is yours to keep.", false))
             }
             if updated {
-                (ui::flash("Changes saved.", false))
+                (ui::flash(cx, "Changes saved.", false))
             }
             <div class="entry-detail__meta">
                 <time datetime=(ui::iso_date(entry.created_at)) title=(ui::full_date(entry.created_at))>(meta)</time>
@@ -395,14 +395,14 @@ pub async fn view_entry(cx: &Cx) -> Result<impl View> {
 #[page("/journal/delete", with(Metadata::new().title("Delete entry — Prefill Journal")))]
 pub async fn delete_entry_page(cx: &Cx) -> Result<impl View> {
     let Some(user) = current_user(cx).await? else {
-        return Ok(ui::login_required().boxed());
+        return Ok(ui::login_required(cx).boxed());
     };
     let id = required_id(
         topcoat::router::query_params::<IdQuery>(cx)?
             .id,
     )?;
     let Some(entry) = owned_entry(cx, &user, id).await? else {
-        return Ok(missing_entry_view().boxed());
+        return Ok(missing_entry_view(cx).boxed());
     };
 
     let view_href = format!("/journal/view?id={}", entry.id);

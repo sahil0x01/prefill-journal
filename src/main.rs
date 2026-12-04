@@ -415,7 +415,10 @@ async fn root(cx: &Cx, slot: Slot<'_>) -> Result<impl View> {
                             <span class="footer-squares" aria-hidden="true"><span></span><span></span><span></span></span>
                             "Prefill Journal · AGPL-3.0"
                         </p>
-                        <p>"Built with Rust, Topcoat and Tiptap."</p>
+                        <p>
+                            "Built with Rust, Topcoat and Tiptap. "
+                            <a href="https://github.com/sahil0x01/prefill-journal" rel="noreferrer">"Source"</a>
+                        </p>
                     </div>
                 </footer>
             </body>

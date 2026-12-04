@@ -1412,6 +1412,34 @@ input[type="search"]::-webkit-search-cancel-button {
   height: 12px;
 }
 
+.skeleton-stack--editor .skeleton-line:nth-child(1) {
+  width: 92%;
+}
+
+.skeleton-stack--editor .skeleton-line:nth-child(2) {
+  width: 68%;
+}
+
+.skeleton-stack--editor .skeleton-line:nth-child(3) {
+  width: 86%;
+}
+
+.skeleton-stack--editor .skeleton-line:nth-child(4) {
+  width: 54%;
+}
+
+.skeleton-stack--editor .skeleton-line:nth-child(5) {
+  width: 78%;
+}
+
+.skeleton-stack--editor .skeleton-line:nth-child(6) {
+  width: 44%;
+}
+
+.skeleton-stack--editor .skeleton-line:nth-child(7) {
+  width: 72%;
+}
+
 .skeleton-line--title-input {
   position: absolute;
   top: 8px;

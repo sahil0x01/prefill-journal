@@ -151,6 +151,9 @@
       markTitleLoading(titles[t]);
     }
     for (var c = 0; c < contents.length; c += 1) {
+      if (contents[c].dataset.decrypted === "1") {
+        continue;
+      }
       markContentLoading(contents[c]);
       markWordLoading(wordCountElement(contents[c]));
     }

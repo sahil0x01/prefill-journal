@@ -27,7 +27,7 @@ use topcoat::{
 
 /// Bump when any file in `assets/` changes. Asset URLs are content-versioned
 /// and served with a long immutable cache lifetime.
-pub const ASSET_VERSION: &str = "7";
+pub const ASSET_VERSION: &str = "8";
 
 pub fn app_url() -> String {
     std::env::var("APP_URL").unwrap_or_else(|_| "http://127.0.0.1:3000".to_string())
@@ -545,7 +545,7 @@ pub(crate) async fn current_user(cx: &Cx) -> Result<Option<User>> {
 
 const CONTENT_SECURITY_POLICY: &str = "default-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; img-src 'self' data:; font-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'";
 
-const APP_CSS_HREF: &str = "/assets/app.css?v=7";
+const APP_CSS_HREF: &str = "/assets/app.css?v=8";
 
 const SECURITY_HEADERS: [(&str, &str); 7] = [
     ("content-security-policy", CONTENT_SECURITY_POLICY),

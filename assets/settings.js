@@ -100,7 +100,7 @@
         new Date().toLocaleString() +
         " (" +
         entries.length +
-        " entries)",
+        (entries.length === 1 ? " entry)" : " entries)"),
       "",
     ];
     entries.forEach(function (entry) {

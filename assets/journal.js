@@ -45,10 +45,12 @@
     element.textContent = "";
     element.appendChild(skeletonStack(3));
     element.dataset.skeleton = "1";
+    element.setAttribute("aria-busy", "true");
   }
 
   function clearContentLoading(element) {
     delete element.dataset.skeleton;
+    element.removeAttribute("aria-busy");
     element
       .querySelectorAll("[data-skeleton-stack]")
       .forEach(function (node) {

@@ -267,6 +267,21 @@ pub fn flash(message: &str, is_error: bool) -> impl View {
     }
 }
 
+pub fn login_required() -> impl View {
+    view! {
+        <section class="status-card">
+            <div class="status-card__mark" aria-hidden="true">"→"</div>
+            <span class="eyebrow">"Members only"</span>
+            <h1>"Your journal is waiting"</h1>
+            <p>"Log in to write, search and revisit your entries."</p>
+            <div class="form-actions">
+                <a class="btn btn--primary" href="/login">"Log in"</a>
+                <a class="btn" href="/register">"Create an account"</a>
+            </div>
+        </section>
+    }
+}
+
 pub fn entry_card(entry: &Entry) -> impl View {
     let title = entry.title.clone();
     let snippet = snippet(&entry.content, 150);

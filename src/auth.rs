@@ -125,18 +125,32 @@ fn safe_token(token: &str) -> bool {
             .all(|character| character.is_ascii_alphanumeric() || character == '-')
 }
 
-fn auth_aside<'a>(cx: &'a Cx, label: &str, quote: &str) -> BoxView<'a> {
-    let label = label.to_owned();
-    let quote = quote.to_owned();
+fn auth_tabs<'a>(active: &str) -> BoxView<'a> {
+    let login_class = if active == "login" {
+        "auth-tab auth-tab--active"
+    } else {
+        "auth-tab"
+    };
+    let register_class = if active == "register" {
+        "auth-tab auth-tab--active"
+    } else {
+        "auth-tab"
+    };
+    let recover_class = if active == "recover" {
+        "auth-tab auth-tab--active"
+    } else {
+        "auth-tab"
+    };
+    let login_current = (active == "login").then_some("page");
+    let register_current = (active == "register").then_some("page");
+    let recover_current = (active == "recover").then_some("page");
+
     view! {
-        <aside class="auth-aside">
-            <div>
-                <img class="auth-aside__logo" src="/assets/logo.svg" width="76" height="76" alt="">
-                <p class="auth-aside__label">(label)</p>
-                <p class="auth-aside__quote">(quote)</p>
-            </div>
-            <p class="auth-aside__label">"A quiet place to write."</p>
-        </aside>
+        <nav class="auth-tabs" aria-label="Account access">
+            <a class=(login_class) href=(href!(crate::auth::login_page)) aria-current=(login_current)>"Sign in"</a>
+            <a class=(register_class) href=(href!(crate::auth::register_page)) aria-current=(register_current)>"Register"</a>
+            <a class=(recover_class) href=(href!(crate::auth::forgot_page)) aria-current=(recover_current)>"Recover"</a>
+        </nav>
     }
     .boxed()
 }
@@ -192,35 +206,50 @@ pub async fn login_page(cx: &Cx) -> Result<impl View> {
     };
 
     Ok(view! {
-        <div class="auth-shell">
-            <section class="auth-card">
-                <span class="eyebrow">"Welcome back"</span>
-                <h1>"Log in"</h1>
-                <p class="lede">"Pick up where you left off."</p>
-                if !notice.is_empty() {
-                    (ui::flash(cx, notice, false))
-                }
-                if !error.is_empty() {
-                    (ui::flash(cx, error, true))
-                }
-                <form method="post" action=(href!(crate::auth::login))>
-                    <div class="field">
-                        <label for="login-email">"Email"</label>
-                        <input class="input" id="login-email" type="email" name="email" autocomplete="email" maxlength=(EMAIL_MAX.to_string()) required="">
+        <div class="auth-layout">
+            <div class="auth-stack">
+                <section class="auth-card">
+                    (auth_tabs("login"))
+                    <div class="auth-card__body">
+                        <div class="auth-head">
+                            <span class="eyebrow">"Welcome back"</span>
+                            <h1>"Log in"</h1>
+                            <p>"Pick up where you left off. Your words are waiting."</p>
+                        </div>
+                        if !notice.is_empty() {
+                            (ui::flash(cx, notice, false))
+                        }
+                        if !error.is_empty() {
+                            (ui::flash(cx, error, true))
+                        }
+                        <form class="auth-form" method="post" action=(href!(crate::auth::login))>
+                            <div class="field">
+                                <label class="field__label" for="login-email">"Email address"</label>
+                                <div class="input-wrap">
+                                    (ui::icon("mail"))
+                                    <input class="input input--icon" id="login-email" type="email" name="email" placeholder="you@domain.com" autocomplete="email" maxlength=(EMAIL_MAX.to_string()) required="">
+                                </div>
+                            </div>
+                            <div class="field">
+                                <div class="field__row">
+                                    <label class="field__label" for="login-password">"Account password"</label>
+                                    <a class="field__link" href=(href!(crate::auth::forgot_page))>"Forgot password?"</a>
+                                </div>
+                                <div class="input-wrap">
+                                    (ui::icon("lock"))
+                                    <input class="input input--icon" id="login-password" type="password" name="password" placeholder="Your password" autocomplete="current-password" maxlength=(PASSWORD_MAX.to_string()) required="">
+                                </div>
+                            </div>
+                            <button class="btn btn--primary btn--block" type="submit">"Log in" (ui::icon("arrow-right"))</button>
+                        </form>
+                        <div class="auth-alt">
+                            <p>"New here? " <a href=(href!(crate::auth::register_page))>"Create an account"</a>"."</p>
+                            <p><a href=(href!(crate::auth::resend_page))>"Need a new verification email?"</a></p>
+                        </div>
                     </div>
-                    <div class="field">
-                        <label for="login-password">"Password"</label>
-                        <input class="input" id="login-password" type="password" name="password" autocomplete="current-password" maxlength=(PASSWORD_MAX.to_string()) required="">
-                    </div>
-                    <button class="btn btn--primary btn--block" type="submit">"Log in"</button>
-                </form>
-                <div class="auth-alt">
-                    <p><a href=(href!(crate::auth::forgot_page))>"Forgot your password?"</a></p>
-                    <p><a href=(href!(crate::auth::resend_page))>"Didn't get the verification email? Resend it"</a></p>
-                    <p>"New here? " <a href=(href!(crate::auth::register_page))>"Create an account"</a>"."</p>
-                </div>
-            </section>
-            (auth_aside(cx, "Field note // 011", "“Write it down before it becomes a blur.”"))
+                </section>
+                <p class="auth-foot">"A quiet place to write · AGPL-3.0"</p>
+            </div>
         </div>
     })
 }
@@ -241,36 +270,51 @@ pub async fn register_page(cx: &Cx) -> Result<impl View> {
     };
 
     Ok(view! {
-        <div class="auth-shell">
-            <section class="auth-card">
-                <span class="eyebrow">"New journal"</span>
-                <h1>"Create your account"</h1>
-                <p class="lede">"One account, a private place for your words."</p>
-                if !error.is_empty() {
-                    (ui::flash(cx, error, true))
-                }
-                <form method="post" action=(href!(crate::auth::register))>
-                    <div class="field">
-                        <label for="register-email">"Email"</label>
-                        <input class="input" id="register-email" type="email" name="email" autocomplete="email" maxlength=(EMAIL_MAX.to_string()) required="">
-                        <span class="field__hint">"We will send one verification link."</span>
+        <div class="auth-layout">
+            <div class="auth-stack">
+                <section class="auth-card">
+                    (auth_tabs("register"))
+                    <div class="auth-card__body">
+                        <div class="auth-head">
+                            <span class="eyebrow">"New journal"</span>
+                            <h1>"Create your account"</h1>
+                            <p>"One account, a private place for your words."</p>
+                        </div>
+                        if !error.is_empty() {
+                            (ui::flash(cx, error, true))
+                        }
+                        <form class="auth-form" method="post" action=(href!(crate::auth::register))>
+                            <div class="field">
+                                <label class="field__label" for="register-email">"Email address"</label>
+                                <div class="input-wrap">
+                                    (ui::icon("mail"))
+                                    <input class="input input--icon" id="register-email" type="email" name="email" placeholder="you@domain.com" autocomplete="email" maxlength=(EMAIL_MAX.to_string()) required="">
+                                </div>
+                                <span class="field__hint">"We will send one verification link."</span>
+                            </div>
+                            <div class="field">
+                                <label class="field__label" for="register-password">"Password"</label>
+                                <div class="input-wrap">
+                                    (ui::icon("lock"))
+                                    <input class="input input--icon" id="register-password" type="password" name="password" placeholder="At least 8 characters" autocomplete="new-password" minlength=(PASSWORD_MIN.to_string()) maxlength=(PASSWORD_MAX.to_string()) required="">
+                                </div>
+                            </div>
+                            <div class="field">
+                                <label class="field__label" for="register-confirm">"Confirm password"</label>
+                                <div class="input-wrap">
+                                    (ui::icon("lock"))
+                                    <input class="input input--icon" id="register-confirm" type="password" name="confirm_password" placeholder="Repeat your password" autocomplete="new-password" minlength=(PASSWORD_MIN.to_string()) maxlength=(PASSWORD_MAX.to_string()) required="">
+                                </div>
+                            </div>
+                            <button class="btn btn--primary btn--block" type="submit">"Create account" (ui::icon("arrow-right"))</button>
+                        </form>
+                        <div class="auth-alt">
+                            <p>"Already have an account? " <a href=(href!(crate::auth::login_page))>"Log in"</a>"."</p>
+                        </div>
                     </div>
-                    <div class="field">
-                        <label for="register-password">"Password"</label>
-                        <input class="input" id="register-password" type="password" name="password" autocomplete="new-password" minlength=(PASSWORD_MIN.to_string()) maxlength=(PASSWORD_MAX.to_string()) required="">
-                        <span class="field__hint">"At least 8 characters."</span>
-                    </div>
-                    <div class="field">
-                        <label for="register-confirm">"Confirm password"</label>
-                        <input class="input" id="register-confirm" type="password" name="confirm_password" autocomplete="new-password" minlength=(PASSWORD_MIN.to_string()) maxlength=(PASSWORD_MAX.to_string()) required="">
-                    </div>
-                    <button class="btn btn--primary btn--block" type="submit">"Create account"</button>
-                </form>
-                <div class="auth-alt">
-                    <p>"Already have an account? " <a href=(href!(crate::auth::login_page))>"Log in"</a>"."</p>
-                </div>
-            </section>
-            (auth_aside(cx, "Field note // 001", "“The first page is the hardest. Start anywhere.”"))
+                </section>
+                <p class="auth-foot">"A quiet place to write · AGPL-3.0"</p>
+            </div>
         </div>
     })
 }
@@ -388,7 +432,7 @@ pub async fn verify(cx: &Cx) -> Result<impl View> {
     Ok(view! {
         if success {
             <section class="status-card">
-                <div class="status-card__mark" aria-hidden="true">"OK"</div>
+                <div class="status-card__mark" aria-hidden="true">(ui::icon("check"))</div>
                 <span class="eyebrow">"Account ready"</span>
                 <h1>"Email verified"</h1>
                 <p>"Your journal is open. The next page is yours to fill."</p>
@@ -396,7 +440,7 @@ pub async fn verify(cx: &Cx) -> Result<impl View> {
             </section>
         } else {
             <section class="status-card">
-                <div class="status-card__mark status-card__mark--error" aria-hidden="true">"!"</div>
+                <div class="status-card__mark status-card__mark--error" aria-hidden="true">(ui::icon("alert"))</div>
                 <span class="eyebrow">"Link unavailable"</span>
                 <h1>"Verification failed"</h1>
                 <p>"This link is invalid or has already been used."</p>
@@ -419,29 +463,39 @@ pub async fn resend_page(cx: &Cx) -> Result<impl View> {
         .is_some();
 
     Ok(view! {
-        <div class="auth-shell">
-            <section class="auth-card">
-                <span class="eyebrow">"Verification"</span>
-                <h1>"Resend the link"</h1>
-                <p class="lede">"Enter the email you registered with. If the account is waiting for verification, we will send a fresh link."</p>
-                if sent {
-                    (ui::flash(cx, "If the account is unverified, a new verification email is on its way.", false))
-                }
-                if error {
-                    (ui::flash(cx, "The email could not be sent right now. Please try again.", true))
-                }
-                <form method="post" action=(href!(crate::auth::resend_verification))>
-                    <div class="field">
-                        <label for="resend-email">"Email"</label>
-                        <input class="input" id="resend-email" type="email" name="email" autocomplete="email" maxlength=(EMAIL_MAX.to_string()) required="">
+        <div class="auth-layout">
+            <div class="auth-stack">
+                <section class="auth-card">
+                    (auth_tabs("recover"))
+                    <div class="auth-card__body">
+                        <div class="auth-head">
+                            <span class="eyebrow">"Verification"</span>
+                            <h1>"Resend the link"</h1>
+                            <p>"Enter the email you registered with. If the account is waiting for verification, we will send a fresh link."</p>
+                        </div>
+                        if sent {
+                            (ui::flash(cx, "If the account is unverified, a new verification email is on its way.", false))
+                        }
+                        if error {
+                            (ui::flash(cx, "The email could not be sent right now. Please try again.", true))
+                        }
+                        <form class="auth-form" method="post" action=(href!(crate::auth::resend_verification))>
+                            <div class="field">
+                                <label class="field__label" for="resend-email">"Email address"</label>
+                                <div class="input-wrap">
+                                    (ui::icon("mail"))
+                                    <input class="input input--icon" id="resend-email" type="email" name="email" placeholder="you@domain.com" autocomplete="email" maxlength=(EMAIL_MAX.to_string()) required="">
+                                </div>
+                            </div>
+                            <button class="btn btn--primary btn--block" type="submit">"Send verification link"</button>
+                        </form>
+                        <div class="auth-alt">
+                            <p><a href=(href!(crate::auth::login_page))>"Back to log in"</a></p>
+                        </div>
                     </div>
-                    <button class="btn btn--primary btn--block" type="submit">"Send verification link"</button>
-                </form>
-                <div class="auth-alt">
-                    <p><a href=(href!(crate::auth::login_page))>"Back to log in"</a></p>
-                </div>
-            </section>
-            (auth_aside(cx, "Field note // 404", "“A lost key is not a lost door.”"))
+                </section>
+                <p class="auth-foot">"A quiet place to write · AGPL-3.0"</p>
+            </div>
         </div>
     })
 }
@@ -481,26 +535,36 @@ pub async fn forgot_page(cx: &Cx) -> Result<impl View> {
         .is_some();
 
     Ok(view! {
-        <div class="auth-shell">
-            <section class="auth-card">
-                <span class="eyebrow">"Recovery"</span>
-                <h1>"Forgot password"</h1>
-                <p class="lede">"We will email you a one-hour link to choose a new password."</p>
-                if sent {
-                    (ui::flash(cx, "If that email exists, a reset link has been sent. Check your inbox.", false))
-                }
-                <form method="post" action=(href!(crate::auth::forgot))>
-                    <div class="field">
-                        <label for="forgot-email">"Email"</label>
-                        <input class="input" id="forgot-email" type="email" name="email" autocomplete="email" maxlength=(EMAIL_MAX.to_string()) required="">
+        <div class="auth-layout">
+            <div class="auth-stack">
+                <section class="auth-card">
+                    (auth_tabs("recover"))
+                    <div class="auth-card__body">
+                        <div class="auth-head">
+                            <span class="eyebrow">"Recovery"</span>
+                            <h1>"Forgot password"</h1>
+                            <p>"We will email you a one-hour link to choose a new password."</p>
+                        </div>
+                        if sent {
+                            (ui::flash(cx, "If that email exists, a reset link has been sent. Check your inbox.", false))
+                        }
+                        <form class="auth-form" method="post" action=(href!(crate::auth::forgot))>
+                            <div class="field">
+                                <label class="field__label" for="forgot-email">"Email address"</label>
+                                <div class="input-wrap">
+                                    (ui::icon("mail"))
+                                    <input class="input input--icon" id="forgot-email" type="email" name="email" placeholder="you@domain.com" autocomplete="email" maxlength=(EMAIL_MAX.to_string()) required="">
+                                </div>
+                            </div>
+                            <button class="btn btn--primary btn--block" type="submit">"Send reset link"</button>
+                        </form>
+                        <div class="auth-alt">
+                            <p><a href=(href!(crate::auth::login_page))>"Back to log in"</a></p>
+                        </div>
                     </div>
-                    <button class="btn btn--primary btn--block" type="submit">"Send reset link"</button>
-                </form>
-                <div class="auth-alt">
-                    <p><a href=(href!(crate::auth::login_page))>"Back to log in"</a></p>
-                </div>
-            </section>
-            (auth_aside(cx, "Field note // 025", "“Some pages need to be rewritten.”"))
+                </section>
+                <p class="auth-foot">"A quiet place to write · AGPL-3.0"</p>
+            </div>
         </div>
     })
 }
@@ -549,7 +613,7 @@ pub async fn reset_page(cx: &Cx) -> Result<impl View> {
     if token.is_empty() {
         return Ok(view! {
             <section class="status-card">
-                <div class="status-card__mark status-card__mark--error" aria-hidden="true">"!"</div>
+                <div class="status-card__mark status-card__mark--error" aria-hidden="true">(ui::icon("alert"))</div>
                 <span class="eyebrow">"Link unavailable"</span>
                 <h1>"Reset link missing"</h1>
                 <p>"Request a fresh password reset link to continue."</p>
@@ -559,32 +623,44 @@ pub async fn reset_page(cx: &Cx) -> Result<impl View> {
     }
 
     Ok(view! {
-        <div class="auth-shell">
-            <section class="auth-card">
-                <span class="eyebrow">"Recovery"</span>
-                <h1>"Choose a new password"</h1>
-                <p class="lede">"The reset link works once and expires after one hour."</p>
-                if !error.is_empty() {
-                    (ui::flash(cx, error, true))
-                }
-                <form method="post" action=(href!(crate::auth::reset))>
-                    <input type="hidden" name="token" value=(token)>
-                    <div class="field">
-                        <label for="reset-password">"New password"</label>
-                        <input class="input" id="reset-password" type="password" name="password" autocomplete="new-password" minlength=(PASSWORD_MIN.to_string()) maxlength=(PASSWORD_MAX.to_string()) required="">
-                        <span class="field__hint">"At least 8 characters."</span>
+        <div class="auth-layout">
+            <div class="auth-stack">
+                <section class="auth-card">
+                    (auth_tabs("recover"))
+                    <div class="auth-card__body">
+                        <div class="auth-head">
+                            <span class="eyebrow">"Recovery"</span>
+                            <h1>"Choose a new password"</h1>
+                            <p>"The reset link works once and expires after one hour."</p>
+                        </div>
+                        if !error.is_empty() {
+                            (ui::flash(cx, error, true))
+                        }
+                        <form class="auth-form" method="post" action=(href!(crate::auth::reset))>
+                            <input type="hidden" name="token" value=(token)>
+                            <div class="field">
+                                <label class="field__label" for="reset-password">"New password"</label>
+                                <div class="input-wrap">
+                                    (ui::icon("lock"))
+                                    <input class="input input--icon" id="reset-password" type="password" name="password" placeholder="At least 8 characters" autocomplete="new-password" minlength=(PASSWORD_MIN.to_string()) maxlength=(PASSWORD_MAX.to_string()) required="">
+                                </div>
+                            </div>
+                            <div class="field">
+                                <label class="field__label" for="reset-confirm">"Confirm new password"</label>
+                                <div class="input-wrap">
+                                    (ui::icon("lock"))
+                                    <input class="input input--icon" id="reset-confirm" type="password" name="confirm_password" placeholder="Repeat your new password" autocomplete="new-password" minlength=(PASSWORD_MIN.to_string()) maxlength=(PASSWORD_MAX.to_string()) required="">
+                                </div>
+                            </div>
+                            <button class="btn btn--primary btn--block" type="submit">"Reset password"</button>
+                        </form>
+                        <div class="auth-alt">
+                            <p><a href=(href!(crate::auth::login_page))>"Back to log in"</a></p>
+                        </div>
                     </div>
-                    <div class="field">
-                        <label for="reset-confirm">"Confirm new password"</label>
-                        <input class="input" id="reset-confirm" type="password" name="confirm_password" autocomplete="new-password" minlength=(PASSWORD_MIN.to_string()) maxlength=(PASSWORD_MAX.to_string()) required="">
-                    </div>
-                    <button class="btn btn--primary btn--block" type="submit">"Reset password"</button>
-                </form>
-                <div class="auth-alt">
-                    <p><a href=(href!(crate::auth::login_page))>"Back to log in"</a></p>
-                </div>
-            </section>
-            (auth_aside(cx, "Field note // 025", "“Some pages need to be rewritten.”"))
+                </section>
+                <p class="auth-foot">"A quiet place to write · AGPL-3.0"</p>
+            </div>
         </div>
     }.boxed())
 }

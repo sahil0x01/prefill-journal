@@ -542,51 +542,56 @@ async fn home(cx: &Cx) -> Result<impl View> {
     let user = current_user(cx).await?;
     let Some(user) = user else {
         return Ok(view! {
-            <section class="hero-panel">
-                <div class="hero-copy">
-                    <span class="eyebrow">"AGPL-3.0 · open source"</span>
-                    <h1>"A quiet place to write."</h1>
+            <section class="hero">
+                <div class="hero__copy">
+                    <span class="eyebrow">"Open source · AGPL-3.0"</span>
+                    <h1 class="hero__title">"A quiet place to " <span class="hero__accent">"write"</span>"."</h1>
                     <p class="lede">"Prefill Journal is a rich-text journal that keeps the tools simple and the words yours. Write, search and revisit your days."</p>
-                    <div class="hero-actions">
-                        <a class="btn btn--primary" href=(href!(crate::auth::register_page))>"Start writing"</a>
+                    <div class="hero__actions">
+                        <a class="btn btn--primary" href=(href!(crate::auth::register_page))>"Start writing" (ui::icon("arrow-right"))</a>
                         <a class="btn" href=(href!(crate::auth::login_page))>"I have an account"</a>
                     </div>
-                    <ul class="hero-facts">
+                    <ul class="hero__facts">
                         <li>"Rich text"</li>
                         <li>"Email verified"</li>
+                        <li>"Postgres-ready"</li>
                         <li>"Self-hostable"</li>
                     </ul>
                 </div>
-                <div class="hero-art" aria-hidden="true">
-                    <div class="pixel-sun"></div>
-                    <div class="journal-preview">
-                        <div class="journal-preview__bar">
-                            <span class="journal-preview__dots"><span></span><span></span><span></span></span>
-                            <span class="journal-preview__label">"Field note // 001"</span>
+                <div class="hero__art" aria-hidden="true">
+                    <div class="checker hero__checker"></div>
+                    <div class="preview-card">
+                        <div class="preview-card__head">
+                            <span class="tag tag--primary">"Today"</span>
+                            <span class="mono muted">"Dec 04, 2026"</span>
                         </div>
-                        <p class="journal-preview__title">"Today I walked"</p>
-                        <p class="journal-preview__date">"Dec 04, 2026"</p>
-                        <div class="journal-preview__line"></div>
-                        <div class="journal-preview__line"></div>
-                        <div class="journal-preview__line journal-preview__line--short"></div>
-                        <div class="journal-preview__footer">
-                            <span class="journal-preview__chip"></span>
-                            <span class="journal-preview__chip"></span>
-                            <span class="journal-preview__chip"></span>
+                        <p class="preview-card__title">"Morning pages"</p>
+                        <div class="preview-lines">
+                            <span></span>
+                            <span></span>
+                            <span></span>
+                            <span class="preview-lines__short"></span>
+                        </div>
+                        <div class="preview-card__foot">
+                            <span class="mono muted">"128 words"</span>
+                            <span class="mono muted">"Tiptap"</span>
                         </div>
                     </div>
                 </div>
             </section>
             <section class="feature-grid" aria-label="Why Prefill Journal">
                 <article class="feature-card">
+                    <span class="eyebrow">"01 · Capture"</span>
                     <h2>"Rich text, no noise"</h2>
                     <p>"Headings, lists, quotes and code in a focused Tiptap editor. Your formatting stays out of the way."</p>
                 </article>
                 <article class="feature-card">
+                    <span class="eyebrow">"02 · Protect"</span>
                     <h2>"Private by default"</h2>
                     <p>"Email verification and per-account ownership checks. Only you can open, edit or delete your entries."</p>
                 </article>
                 <article class="feature-card">
+                    <span class="eyebrow">"03 · Keep"</span>
                     <h2>"Yours to keep"</h2>
                     <p>"Open source under AGPL-3.0, Postgres-ready and exportable. Run it on your own machine when you want."</p>
                 </article>
@@ -619,58 +624,72 @@ async fn home(cx: &Cx) -> Result<impl View> {
     let prompt = ui::writing_prompt();
 
     Ok(view! {
-        <section class="page-head">
-            <div class="page-head__copy">
-                <span class="eyebrow">"Your journal"</span>
-                <h1>(format!("Good to see you, {name}."))</h1>
-                <p>"A blank page is waiting whenever you are."</p>
-            </div>
-            <a class="btn btn--primary" href=(href!(crate::journal::new_entry))>"Write an entry"</a>
-        </section>
-        <div class="stat-grid" aria-label="Journal stats">
-            <div class="stat">
-                <span class="stat__value">(stats.entries.to_string())</span>
-                <span class="stat__label">(entries_label)</span>
-            </div>
-            <div class="stat">
-                <span class="stat__value">(stats.words.to_string())</span>
-                <span class="stat__label">"words"</span>
-            </div>
-            <div class="stat">
-                <span class="stat__value">(stats.days.to_string())</span>
-                <span class="stat__label">(days_label)</span>
-            </div>
-        </div>
-        <div class="dashboard-grid">
-            <section class="panel">
-                <div class="page-head">
-                    <h2>"Recent entries"</h2>
-                    <a href=(href!(crate::journal::journal))>"See all"</a>
+        <header class="page-bar">
+            <div class="page-bar__inner page-bar__inner--wide">
+                <div class="page-bar__title">
+                    <span class="tag tag--outline">"Overview"</span>
+                    <h1>(ui::today_line())</h1>
                 </div>
-                if recent.is_empty() {
-                    <div class="empty-state">
-                        <div class="empty-state__mark" aria-hidden="true"></div>
-                        <h2>"Your first page is blank"</h2>
-                        <p>"Start with a sentence, a list, or a thought you do not want to lose."</p>
-                        <a class="btn btn--primary" href=(href!(crate::journal::new_entry))>"Write your first entry"</a>
+                <div class="page-bar__actions">
+                    <a class="btn btn--primary btn--small" href=(href!(crate::journal::new_entry))>(ui::icon("pen")) "New entry"</a>
+                </div>
+            </div>
+        </header>
+        <div class="content">
+            <div class="content__inner content__inner--wide">
+                <section class="dash-head">
+                    <span class="eyebrow">"Your journal"</span>
+                    <h1 class="dash-head__title">(format!("Good to see you, {name}."))</h1>
+                    <p class="muted">"A blank page is waiting whenever you are."</p>
+                </section>
+                <div class="stat-grid" aria-label="Journal stats">
+                    <div class="stat stat--accent">
+                        <span class="stat__value">(stats.entries.to_string())</span>
+                        <span class="stat__label">(entries_label)</span>
                     </div>
-                } else {
-                    <ul class="recent-list">
-                        for (id, title, created_at) in recent {
-                            <li>
-                                <a href=(format!("/journal/view?id={id}"))>(title)</a>
-                                <time datetime=(ui::iso_date(created_at))>(ui::entry_date(created_at))</time>
-                            </li>
+                    <div class="stat">
+                        <span class="stat__value">(stats.words.to_string())</span>
+                        <span class="stat__label">"words"</span>
+                    </div>
+                    <div class="stat">
+                        <span class="stat__value">(stats.days.to_string())</span>
+                        <span class="stat__label">(days_label)</span>
+                    </div>
+                </div>
+                <div class="dash-grid">
+                    <section class="panel">
+                        <div class="panel__head">
+                            <h2>"Recent entries"</h2>
+                            <a class="mono" href=(href!(crate::journal::journal))>"View all" (ui::icon("arrow-right"))</a>
+                        </div>
+                        if recent.is_empty() {
+                            <div class="empty-state empty-state--flush">
+                                <div class="empty-state__mark" aria-hidden="true"></div>
+                                <h2>"Your first page is blank"</h2>
+                                <p>"Start with a sentence, a list, or a thought you do not want to lose."</p>
+                                <a class="btn btn--primary" href=(href!(crate::journal::new_entry))>"Write your first entry"</a>
+                            </div>
+                        } else {
+                            <ul class="recent-list">
+                                for (id, title, created_at) in recent {
+                                    <li>
+                                        <a class="recent-item" href=(format!("/journal/view?id={id}"))>
+                                            <span class="recent-item__title">(title)</span>
+                                            <time class="mono muted" datetime=(ui::iso_date(created_at))>(ui::entry_date(created_at))</time>
+                                        </a>
+                                    </li>
+                                }
+                            </ul>
                         }
-                    </ul>
-                }
-            </section>
-            <aside class="panel prompt-card">
-                <span class="eyebrow">"Today's prompt"</span>
-                <h2>"One line is enough"</h2>
-                <p>(prompt)</p>
-                <a class="btn" href=(href!(crate::journal::new_entry))>"Start writing"</a>
-            </aside>
+                    </section>
+                    <aside class="panel prompt-card">
+                        <span class="eyebrow">"Today's prompt"</span>
+                        <h2>"One line is enough"</h2>
+                        <p>(prompt)</p>
+                        <a class="btn" href=(href!(crate::journal::new_entry))>"Start writing"</a>
+                    </aside>
+                </div>
+            </div>
         </div>
     }.boxed())
 }
@@ -726,56 +745,56 @@ pub async fn logo_svg(cx: &Cx) -> Result<Response> {
     ))
 }
 
-#[route(GET "/assets/fonts/inter-latin-wght-normal.woff2")]
-pub async fn inter_font(cx: &Cx) -> Result<Response> {
+#[route(GET "/assets/fonts/alatsi-latin-400-normal.woff2")]
+pub async fn alatsi_font(cx: &Cx) -> Result<Response> {
     let _ = cx;
     Ok(asset_response(
-        include_bytes!("../assets/fonts/inter-latin-wght-normal.woff2"),
+        include_bytes!("../assets/fonts/alatsi-latin-400-normal.woff2"),
         "font/woff2",
     ))
 }
 
-#[route(GET "/assets/fonts/space-grotesk-latin-wght-normal.woff2")]
-pub async fn space_grotesk_font(cx: &Cx) -> Result<Response> {
+#[route(GET "/assets/fonts/alatsi-latin-ext-400-normal.woff2")]
+pub async fn alatsi_latin_ext_font(cx: &Cx) -> Result<Response> {
     let _ = cx;
     Ok(asset_response(
-        include_bytes!("../assets/fonts/space-grotesk-latin-wght-normal.woff2"),
+        include_bytes!("../assets/fonts/alatsi-latin-ext-400-normal.woff2"),
         "font/woff2",
     ))
 }
 
-#[route(GET "/assets/fonts/jetbrains-mono-latin-wght-normal.woff2")]
-pub async fn jetbrains_mono_font(cx: &Cx) -> Result<Response> {
+#[route(GET "/assets/fonts/instrument-sans-latin-wght-normal.woff2")]
+pub async fn instrument_sans_font(cx: &Cx) -> Result<Response> {
     let _ = cx;
     Ok(asset_response(
-        include_bytes!("../assets/fonts/jetbrains-mono-latin-wght-normal.woff2"),
+        include_bytes!("../assets/fonts/instrument-sans-latin-wght-normal.woff2"),
         "font/woff2",
     ))
 }
 
-#[route(GET "/assets/fonts/inter-latin-ext-wght-normal.woff2")]
-pub async fn inter_latin_ext_font(cx: &Cx) -> Result<Response> {
+#[route(GET "/assets/fonts/instrument-sans-latin-ext-wght-normal.woff2")]
+pub async fn instrument_sans_latin_ext_font(cx: &Cx) -> Result<Response> {
     let _ = cx;
     Ok(asset_response(
-        include_bytes!("../assets/fonts/inter-latin-ext-wght-normal.woff2"),
+        include_bytes!("../assets/fonts/instrument-sans-latin-ext-wght-normal.woff2"),
         "font/woff2",
     ))
 }
 
-#[route(GET "/assets/fonts/space-grotesk-latin-ext-wght-normal.woff2")]
-pub async fn space_grotesk_latin_ext_font(cx: &Cx) -> Result<Response> {
+#[route(GET "/assets/fonts/spline-sans-mono-latin-wght-normal.woff2")]
+pub async fn spline_sans_mono_font(cx: &Cx) -> Result<Response> {
     let _ = cx;
     Ok(asset_response(
-        include_bytes!("../assets/fonts/space-grotesk-latin-ext-wght-normal.woff2"),
+        include_bytes!("../assets/fonts/spline-sans-mono-latin-wght-normal.woff2"),
         "font/woff2",
     ))
 }
 
-#[route(GET "/assets/fonts/jetbrains-mono-latin-ext-wght-normal.woff2")]
-pub async fn jetbrains_mono_latin_ext_font(cx: &Cx) -> Result<Response> {
+#[route(GET "/assets/fonts/spline-sans-mono-latin-ext-wght-normal.woff2")]
+pub async fn spline_sans_mono_latin_ext_font(cx: &Cx) -> Result<Response> {
     let _ = cx;
     Ok(asset_response(
-        include_bytes!("../assets/fonts/jetbrains-mono-latin-ext-wght-normal.woff2"),
+        include_bytes!("../assets/fonts/spline-sans-mono-latin-ext-wght-normal.woff2"),
         "font/woff2",
     ))
 }

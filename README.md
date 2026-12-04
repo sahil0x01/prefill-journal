@@ -83,10 +83,10 @@ marks and a yellow-on-charcoal palette (`#FAE36A` on `#0E0E11`). Active states
 are solid blocks, and buttons and tiles press into their shadow instead of
 fading or rounding. Labels use Instrument Sans; Spline Sans Mono is reserved for
 numbers and technical metadata. Typography stays crisp and readable: self-hosted
-Alatsi for display headings and Instrument Sans for body copy. All three fonts are distributed
-under the SIL Open Font License (see `assets/fonts/OFL-*.txt`). The bundled files
-cover the Latin and Latin Extended subsets; other scripts fall back to system
-fonts. Icons are inline SVG in `src/ui.rs`; the app does not call a CDN at
+Alatsi for display headings and Instrument Sans for body copy. All three fonts
+are distributed under the SIL Open Font License (see `assets/fonts/OFL-*.txt`).
+The bundled files cover the Latin and Latin Extended subsets; other scripts fall
+back to system fonts. Icons are inline SVG in `src/ui.rs`; the app does not call a CDN at
 runtime.
 
 ## Checks

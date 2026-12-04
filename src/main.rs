@@ -192,6 +192,13 @@ impl SessionStore {
             .unwrap_or_else(|e| e.into_inner())
             .remove(hash);
     }
+
+    pub fn remove_user(&self, user_id: u64) {
+        self.sessions
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .retain(|_, stored_user_id| *stored_user_id != user_id);
+    }
 }
 
 #[derive(Clone)]
@@ -278,7 +285,11 @@ pub(crate) async fn current_user(cx: &Cx) -> Result<Option<User>> {
         return Ok(None);
     };
     let mut db = db(cx);
-    Ok(User::get_by_id(&mut db, user_id).await.ok())
+    match User::get_by_id(&mut db, user_id).await {
+        Ok(user) => Ok(Some(user)),
+        Err(error) if error.is_record_not_found() => Ok(None),
+        Err(error) => Err(error.into()),
+    }
 }
 
 const CONTENT_SECURITY_POLICY: &str = "default-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; img-src 'self' data:; font-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'";

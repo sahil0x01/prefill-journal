@@ -192,7 +192,14 @@ pub async fn journal(cx: &Cx) -> Result<impl View> {
     };
 
     let query = topcoat::router::query_params::<ListQuery>(cx)?;
-    let query_text = query.q.as_deref().unwrap_or_default().trim().to_owned();
+    let query_text = query
+        .q
+        .as_deref()
+        .unwrap_or_default()
+        .trim()
+        .chars()
+        .take(100)
+        .collect::<String>();
     let deleted = query.deleted.is_some();
 
     let mut db = db(cx);

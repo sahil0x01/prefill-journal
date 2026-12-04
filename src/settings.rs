@@ -142,11 +142,12 @@ pub async fn change_password(cx: &Cx, Form(form): Form<PasswordForm>) -> Result<
         .exec(&mut db)
         .await?;
 
-    // Rotate the current session after a credential change. Other sessions are
-    // not tracked individually yet, so they remain valid until they expire.
+    // Invalidate every session for this account, then issue a fresh one for
+    // the browser that just changed the password.
     if let Some(old_hash) = topcoat::session::stop(cx).await? {
         context::<SessionStore>(cx).remove(&old_hash);
     }
+    context::<SessionStore>(cx).remove_user(user.id);
     let session = topcoat::session::start(cx).await?;
     context::<SessionStore>(cx).insert(session.token_hash, user.id);
 

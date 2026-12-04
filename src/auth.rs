@@ -624,6 +624,7 @@ pub async fn reset(cx: &Cx, Form(form): Form<ResetForm>) -> Result<SeeOther> {
         })
         .exec(&mut db)
         .await?;
+        context::<SessionStore>(cx).remove_user(user.id);
         return Ok(see_other("/login?reset=1"));
     }
     Ok(see_other("/reset?error=invalid"))

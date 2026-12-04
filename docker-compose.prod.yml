@@ -1,0 +1,44 @@
+name: prefill-journal-prod
+
+# Runs the journal against the shared Postgres and Caddy that already serve
+# code.prefill.here. The app publishes no ports; Caddy reaches it at
+# journal:3000 on the existing prefill-code-prod network.
+#
+# Run with: docker compose -f docker-compose.prod.yml --env-file .env.production up -d --build
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+services:
+  journal:
+    build:
+      context: .
+    image: prefill-journal:local
+    container_name: prefill-journal-app
+    env_file: .env.production
+    restart: unless-stopped
+    logging: *logging
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    expose:
+      - "3000"
+    volumes:
+      # Only used when RESEND_API_KEY is unset; keeps local email recoverable.
+      - outbox:/app/outbox
+    networks:
+      shared:
+        aliases:
+          - journal
+
+networks:
+  shared:
+    external: true
+    name: ${SHARED_NETWORK:-prefill-code-prod_default}
+
+volumes:
+  outbox:

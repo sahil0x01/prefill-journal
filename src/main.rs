@@ -17,7 +17,7 @@ use topcoat::router::{
 use topcoat::{
     Result,
     context::{Cx, context},
-    cookie::CookieLayer,
+    cookie::{CookieLayer, Cookies},
     mail::{FileTransport, Mailer, SmtpTransport},
     router::response::Response,
     session::{self, TokenHash},
@@ -486,7 +486,11 @@ async fn home(cx: &Cx) -> Result<impl View> {
         .collect::<Vec<_>>();
     ui::newest_first(&mut entries);
     let stats = ui::stats(&entries);
-    let recent = entries.iter().take(3).collect::<Vec<_>>();
+    let recent = entries
+        .iter()
+        .take(3)
+        .map(|entry| (entry.id, entry.title.clone(), entry.created_at))
+        .collect::<Vec<_>>();
     let name = ui::display_name(&user.email);
     let prompt = ui::writing_prompt();
 
@@ -528,10 +532,10 @@ async fn home(cx: &Cx) -> Result<impl View> {
                     </div>
                 } else {
                     <ul class="recent-list">
-                        for entry in recent {
+                        for (id, title, created_at) in recent {
                             <li>
-                                <a href=(format!("/journal/view?id={}", entry.id))>(entry.title.clone())</a>
-                                <time datetime=(ui::iso_date(entry.created_at))>(ui::entry_date(entry.created_at))</time>
+                                <a href=(format!("/journal/view?id={id}"))>(title)</a>
+                                <time datetime=(ui::iso_date(created_at))>(ui::entry_date(created_at))</time>
                             </li>
                         }
                     </ul>
@@ -560,6 +564,7 @@ fn asset_response(bytes: &'static [u8], content_type: &'static str) -> Response 
 
 #[route(GET "/assets/app.css")]
 pub async fn app_css(cx: &Cx) -> Result<Response> {
+    let _ = cx;
     Ok(asset_response(
         include_bytes!("../assets/app.css"),
         "text/css; charset=utf-8",
@@ -568,6 +573,7 @@ pub async fn app_css(cx: &Cx) -> Result<Response> {
 
 #[route(GET "/assets/editor.js")]
 pub async fn editor_js(cx: &Cx) -> Result<Response> {
+    let _ = cx;
     Ok(asset_response(
         include_bytes!("../assets/editor.js"),
         "text/javascript; charset=utf-8",
@@ -576,6 +582,7 @@ pub async fn editor_js(cx: &Cx) -> Result<Response> {
 
 #[route(GET "/assets/tiptap.js")]
 pub async fn tiptap_js(cx: &Cx) -> Result<Response> {
+    let _ = cx;
     Ok(asset_response(
         include_bytes!("../assets/tiptap.js"),
         "text/javascript; charset=utf-8",
@@ -584,6 +591,7 @@ pub async fn tiptap_js(cx: &Cx) -> Result<Response> {
 
 #[route(GET "/assets/logo.svg")]
 pub async fn logo_svg(cx: &Cx) -> Result<Response> {
+    let _ = cx;
     Ok(asset_response(
         include_bytes!("../assets/logo.svg"),
         "image/svg+xml",
@@ -592,6 +600,7 @@ pub async fn logo_svg(cx: &Cx) -> Result<Response> {
 
 #[route(GET "/assets/fonts/vt323.ttf")]
 pub async fn vt323_font(cx: &Cx) -> Result<Response> {
+    let _ = cx;
     Ok(asset_response(
         include_bytes!("../assets/fonts/vt323.ttf"),
         "font/ttf",
@@ -600,6 +609,7 @@ pub async fn vt323_font(cx: &Cx) -> Result<Response> {
 
 #[route(GET "/assets/fonts/press-start-2p.ttf")]
 pub async fn press_start_2p_font(cx: &Cx) -> Result<Response> {
+    let _ = cx;
     Ok(asset_response(
         include_bytes!("../assets/fonts/press-start-2p.ttf"),
         "font/ttf",

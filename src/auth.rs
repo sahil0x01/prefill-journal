@@ -230,7 +230,7 @@ pub async fn login_page(cx: &Cx) -> Result<impl View> {
 pub async fn register_page(cx: &Cx) -> Result<impl View> {
     let error = match topcoat::router::query_params::<RegisterQuery>(cx)
         .ok()
-        .and_then(|query| query.error)
+        .and_then(|query| query.error.clone())
         .as_deref()
     {
         Some("exists") => "An account with that email already exists.",

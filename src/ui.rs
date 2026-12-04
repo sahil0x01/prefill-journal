@@ -5,7 +5,7 @@ use time::OffsetDateTime;
 use time::format_description::FormatItem;
 use time::macros::format_description;
 use topcoat::context::Cx;
-use topcoat::view::{BoxView, View, ViewExt, view};
+use topcoat::view::{BoxView, ViewExt, view};
 
 use crate::{Entry, now};
 

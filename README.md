@@ -6,14 +6,24 @@ An open source, AGPL-3.0 journaling web app built with Rust, Topcoat and Tiptap.
 
 - Email/password registration, email verification, login/logout and resend verification
 - Forgot/reset password by email
-- Rich-text journal entries with a bundled Tiptap editor and formatting toolbar
-- Journal dashboard with entry, word and writing-day stats
-- Search across titles and entry text, with month filtering and a month rail
+- Real end-to-end encryption: a browser-generated key is wrapped by a separate vault passphrase, and the server stores ciphertext only
+- Rich-text entries in a bundled Tiptap editor, with a settings modal for theme, typeface, text size and time zone
+- Last 7 days, current week and full-archive feeds, with pagination, a month rail and client-side search over decrypted entries
 - Create, view, edit and delete entries with per-account ownership checks
-- JSON export of every entry from the settings page
-- Change-password flow with current-password verification
-- A pixel-inspired, responsive UI with self-hosted fonts and a strict script CSP
+- Markdown, HTML, JSON and PDF exports generated in the browser
+- Change login password, change the vault passphrase, and delete the account with all of its data
+- A dark pixel interface with notched cards, hard offset shadows, checkerboard marks and self-hosted fonts
 - SQLite for local development; Postgres in the Docker Compose stack
+
+## Encryption
+
+Entries are encrypted in the browser with AES-256-GCM using a key generated in
+the browser and wrapped with your vault passphrase (PBKDF2-SHA256). Only
+ciphertext reaches the server. The vault passphrase is separate from the login
+password and is never sent to the server. If you lose it, the encrypted entries
+cannot be recovered: there is no escrow, reset or recovery code. As with any
+web-delivered encryption, the browser code is served by the operator, so E2EE
+does not protect against a malicious server; self-host the build you trust.
 
 ## Run locally (SQLite)
 
@@ -24,7 +34,10 @@ PREFILL_INSECURE_COOKIES=1 cargo run
 Open <http://127.0.0.1:3000>. Without `RESEND_API_KEY`, verification and reset
 emails are written to `outbox/`; open the link from the `.eml` file. The
 checked-in `prefill.db` is a local demo fixture used by the walkthrough; delete
-it (or point `DATABASE_URL` at a new file) to start with an empty journal.
+it (or point `DATABASE_URL` at a new file) to start with an empty journal. The
+demo login is `ada@prefill.local` with password `prefill-demo-pass`; the vault
+passphrase is `prefill-vault-pass`. Demo-only credentials; never use this
+fixture for production data.
 
 ## Run with Docker Compose and Postgres
 
@@ -64,22 +77,25 @@ docker compose down -v       # stop and delete data
 
 ## Design and assets
 
-The UI uses a dark pixel-inspired design system in `assets/app.css`: zero
-border radius, hard 1px rules, a rail-and-workspace layout, checkerboard pixel
-marks and a yellow-on-charcoal palette (`#FAE36A` on `#0E0E11`). Typography
-stays crisp and readable: self-hosted Alatsi for display headings, Instrument
-Sans for body copy and Spline Sans Mono for labels and metadata. All three are
-distributed under the SIL Open Font License (see `assets/fonts/OFL-*.txt`). The
-bundled files cover the Latin and Latin Extended subsets; other scripts fall
-back to system fonts. Icons are inline SVG in `src/ui.rs`; the app does not call
-a CDN at runtime.
+The UI uses a dark pixel design system in `assets/app.css`: zero border radius,
+hard 1px rules, notched card corners, hard offset shadows, checkerboard pixel
+marks and a yellow-on-charcoal palette (`#FAE36A` on `#0E0E11`). Active states
+are solid blocks, and buttons and tiles press into their shadow instead of
+fading or rounding. Labels use Instrument Sans; Spline Sans Mono is reserved for
+numbers and technical metadata. Typography stays crisp and readable: self-hosted
+Alatsi for display headings and Instrument Sans for body copy. All three fonts
+are distributed under the SIL Open Font License (see `assets/fonts/OFL-*.txt`).
+The bundled files cover the Latin and Latin Extended subsets; other scripts fall
+back to system fonts. Icons are inline SVG in `src/ui.rs`; the app does not call a CDN at
+runtime.
 
 ## Checks
 
 ```sh
 cargo fmt --check
-cargo build
-cargo test
+cargo clippy --all-targets -- -D warnings
+cargo build --locked
+cargo test --locked
 ```
 
 ## License

@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use http::header::{self, HeaderName, HeaderValue};
+use sha2::{Digest, Sha256};
 use toasty::Db;
 use topcoat::metadata::Metadata;
 use topcoat::router::response::response_headers;
@@ -24,6 +25,10 @@ use topcoat::{
     view::{View, ViewExt, view},
 };
 
+/// Bump when any file in `assets/` changes. Asset URLs are content-versioned
+/// and served with a long immutable cache lifetime.
+pub const ASSET_VERSION: &str = "8";
+
 pub fn app_url() -> String {
     std::env::var("APP_URL").unwrap_or_else(|_| "http://127.0.0.1:3000".to_string())
 }
@@ -37,20 +42,27 @@ async fn main() {
     let database_url =
         std::env::var("DATABASE_URL").unwrap_or_else(|_| "sqlite:prefill.db".to_string());
 
-    let db = Db::builder()
+    if refuse_demo_database(
+        &database_url,
+        &app_url(),
+        std::env::var("HOST").ok().as_deref(),
+        demo_override_enabled(),
+    ) {
+        panic!(
+            "refusing to start with the committed demo database outside local mode; \
+             set DATABASE_URL to a real database or set PREFILL_ALLOW_DEMO_DB=1 \
+             if you really want to use the demo fixture"
+        );
+    }
+
+    let mut db = Db::builder()
         .models(toasty::models!(crate::*))
         .connect(&database_url)
         .await
         .unwrap();
 
-    if let Err(err) = db.push_schema().await {
-        // Allow restarting against a database whose schema is already present.
-        // Toasty's push_schema is not idempotent, so a second boot would
-        // otherwise fail with "table already exists".
-        if !err.to_string().contains("already exists") {
-            panic!("push_schema failed: {err}");
-        }
-    }
+    apply_migrations(&mut db, &database_url).await;
+    sweep_expired_sessions(&db).await;
 
     let mailer = build_mailer();
 
@@ -59,15 +71,75 @@ async fn main() {
             .discover()
             .layer(CookieLayer::new())
             .with(db)
-            .with(SessionStore::default())
+            .with(RateLimiter::default())
             .with(topcoat::session::SessionTokenStore::new(
-                AppCookieTokenStore::new(std::env::var("PREFILL_INSECURE_COOKIES").is_err()),
+                AppCookieTokenStore::new(secure_cookies()),
             ))
             .with(mailer)
             .build(),
     )
     .await
     .unwrap();
+}
+
+async fn apply_migrations(db: &mut Db, database_url: &str) {
+    let migrations = if database_url.starts_with("postgres") {
+        toasty::embed_migrations!("migrations/postgres")
+    } else {
+        toasty::embed_migrations!("migrations/sqlite")
+    };
+
+    let Err(error) = migrations.apply(db).await else {
+        return;
+    };
+    let message = error.to_string();
+    // Databases created by the old push_schema path already have the initial
+    // tables but no migration history. Record the baseline once and apply the
+    // additive migrations that follow.
+    let baseline_exists = message.contains("already exists")
+        && (message.contains("users") || message.contains("relation"));
+    if !baseline_exists {
+        panic!("migration failed: {error}");
+    }
+
+    bootstrap_migration_history(db, database_url).await;
+    if let Err(error) = migrations.apply(db).await {
+        panic!("migration failed after baselining: {error}");
+    }
+}
+
+async fn bootstrap_migration_history(db: &mut Db, database_url: &str) {
+    let postgres = database_url.starts_with("postgres");
+    let create = if postgres {
+        "CREATE TABLE IF NOT EXISTS __toasty_migrations (id BIGINT PRIMARY KEY, name TEXT NOT NULL, applied_at TIMESTAMP NOT NULL)"
+    } else {
+        "CREATE TABLE IF NOT EXISTS __toasty_migrations (id INTEGER PRIMARY KEY, name TEXT NOT NULL, applied_at TEXT NOT NULL)"
+    };
+    toasty::sql::statement(create)
+        .exec(db)
+        .await
+        .expect("create migration history table");
+
+    let insert = if postgres {
+        "INSERT INTO __toasty_migrations (id, name, applied_at) VALUES (1, '0000_initial.sql', NOW()) ON CONFLICT (id) DO NOTHING"
+    } else {
+        "INSERT OR IGNORE INTO __toasty_migrations (id, name, applied_at) VALUES (1, '0000_initial.sql', datetime('now'))"
+    };
+    toasty::sql::statement(insert)
+        .exec(db)
+        .await
+        .expect("record baseline migration");
+}
+
+async fn sweep_expired_sessions(db: &Db) {
+    let mut db = db.clone();
+    if let Err(error) = Session::filter(Session::fields().expires_at().le(now()))
+        .delete()
+        .exec(&mut db)
+        .await
+    {
+        eprintln!("session cleanup failed: {error}");
+    }
 }
 
 fn build_mailer() -> Mailer {
@@ -108,9 +180,28 @@ pub(crate) struct User {
 
     verification_token: Option<String>,
 
+    verification_expires: i64,
+
     reset_token: Option<String>,
 
     reset_expires: i64,
+
+    vault_salt: Option<String>,
+
+    vault_iterations: i64,
+
+    vault_iv: Option<String>,
+
+    vault_wrapped: Option<String>,
+}
+
+impl User {
+    pub fn vault_configured(&self) -> bool {
+        self.vault_iterations > 0
+            && self.vault_salt.is_some()
+            && self.vault_iv.is_some()
+            && self.vault_wrapped.is_some()
+    }
 }
 
 #[derive(Debug, toasty::Model)]
@@ -126,6 +217,21 @@ pub(crate) struct Entry {
     content: String,
 
     created_at: i64,
+
+    encrypted: bool,
+}
+
+#[derive(Debug, toasty::Model)]
+pub(crate) struct Session {
+    #[key]
+    token_hash: String,
+
+    #[index]
+    user_id: u64,
+
+    created_at: i64,
+
+    expires_at: i64,
 }
 
 pub fn db(cx: &Cx) -> Db {
@@ -165,40 +271,174 @@ pub fn verify_password(password: &str, hash: &str) -> bool {
         .is_ok()
 }
 
+pub const SESSION_TTL_SECONDS: i64 = 30 * 24 * 60 * 60;
+
+/// Small in-process fixed-window limiter for authentication endpoints.
+///
+/// A single instance is enough for the default single-process deployment. A
+/// future multi-replica deployment should move this to a shared store.
 #[derive(Clone, Default)]
-pub struct SessionStore {
-    sessions: Arc<Mutex<HashMap<TokenHash, u64>>>,
+pub struct RateLimiter {
+    hits: Arc<Mutex<HashMap<String, Vec<i64>>>>,
 }
 
-impl SessionStore {
-    pub fn insert(&self, hash: TokenHash, user_id: u64) {
-        self.sessions
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .insert(hash, user_id);
+impl RateLimiter {
+    /// Records a hit and returns false when the key has reached `limit` hits
+    /// inside `window_seconds`.
+    pub fn allow(&self, key: &str, limit: usize, window_seconds: i64) -> bool {
+        let now = now();
+        let mut hits = self.hits.lock().unwrap_or_else(|e| e.into_inner());
+        let entries = hits.entry(key.to_owned()).or_default();
+        entries.retain(|hit| *hit > now - window_seconds);
+        if entries.len() >= limit {
+            return false;
+        }
+        entries.push(now);
+        true
     }
 
-    pub fn get(&self, hash: &TokenHash) -> Option<u64> {
-        self.sessions
+    pub fn clear(&self, key: &str) {
+        self.hits
             .lock()
             .unwrap_or_else(|e| e.into_inner())
-            .get(hash)
-            .copied()
+            .remove(key);
     }
+}
 
-    pub fn remove(&self, hash: &TokenHash) {
-        self.sessions
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .remove(hash);
-    }
+pub fn rate_key(cx: &Cx, action: &str) -> String {
+    let address = topcoat::router::request::remote_addr(cx)
+        .map(|address| address.ip().to_string())
+        .unwrap_or_else(|| "unknown".to_owned());
+    format!("{action}:{address}")
+}
 
-    pub fn remove_user(&self, user_id: u64) {
-        self.sessions
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .retain(|_, stored_user_id| *stored_user_id != user_id);
+pub fn hex_encode(bytes: &[u8]) -> String {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for byte in bytes {
+        out.push(HEX[(byte >> 4) as usize] as char);
+        out.push(HEX[(byte & 0x0f) as usize] as char);
     }
+    out
+}
+
+pub fn hash_token(token: &str) -> String {
+    hex_encode(Sha256::digest(token.as_bytes()).as_slice())
+}
+
+fn session_token_hash(hash: &TokenHash) -> String {
+    hex_encode(&hash[..])
+}
+
+/// Rotates the browser token and records the new session in the database.
+pub(crate) async fn begin_session(cx: &Cx, user_id: u64) -> Result<()> {
+    if let Some(previous) = session::stop(cx).await? {
+        let mut db = db(cx);
+        Session::filter(
+            Session::fields()
+                .token_hash()
+                .eq(session_token_hash(&previous)),
+        )
+        .delete()
+        .exec(&mut db)
+        .await?;
+    }
+    let session = session::start(cx).await?;
+    let mut db = db(cx);
+    toasty::create!(Session {
+        token_hash: session_token_hash(&session.token_hash),
+        user_id,
+        created_at: now(),
+        expires_at: now() + SESSION_TTL_SECONDS,
+    })
+    .exec(&mut db)
+    .await?;
+    Ok(())
+}
+
+pub(crate) async fn end_session(cx: &Cx) -> Result<()> {
+    if let Some(hash) = session::stop(cx).await? {
+        let mut db = db(cx);
+        Session::filter(Session::fields().token_hash().eq(session_token_hash(&hash)))
+            .delete()
+            .exec(&mut db)
+            .await?;
+    }
+    Ok(())
+}
+
+pub(crate) async fn end_user_sessions(cx: &Cx, user_id: u64) -> Result<()> {
+    let mut db = db(cx);
+    Session::filter(Session::fields().user_id().eq(user_id))
+        .delete()
+        .exec(&mut db)
+        .await?;
+    Ok(())
+}
+
+fn secure_cookies_for(app_url: &str, insecure: Option<&str>) -> bool {
+    if app_url.trim().to_ascii_lowercase().starts_with("https://") {
+        return true;
+    }
+    matches!(
+        insecure.map(str::trim),
+        Some("0" | "false" | "FALSE" | "no" | "NO")
+    )
+}
+
+pub fn secure_cookies() -> bool {
+    secure_cookies_for(
+        &app_url(),
+        std::env::var("PREFILL_INSECURE_COOKIES").ok().as_deref(),
+    )
+}
+
+fn demo_override_enabled() -> bool {
+    matches!(
+        std::env::var("PREFILL_ALLOW_DEMO_DB").ok().as_deref(),
+        Some("1" | "true" | "TRUE" | "yes" | "YES")
+    )
+}
+
+fn is_demo_database(database_url: &str) -> bool {
+    let Some(path) = database_url.strip_prefix("sqlite:") else {
+        return false;
+    };
+    let path = path.split('?').next().unwrap_or(path);
+    path.rsplit('/').next().unwrap_or(path) == "prefill.db"
+}
+
+fn authority_host(authority: &str) -> &str {
+    match authority.strip_prefix('[') {
+        Some(rest) => rest.split(']').next().unwrap_or_default(),
+        None => authority.split(':').next().unwrap_or_default(),
+    }
+}
+
+fn is_loopback_host(host: Option<&str>) -> bool {
+    match host.map(str::trim) {
+        None | Some("") => true,
+        Some("0.0.0.0" | "::" | "[::]") => false,
+        Some(host) => matches!(
+            authority_host(host).to_ascii_lowercase().as_str(),
+            "localhost" | "127.0.0.1" | "::1"
+        ),
+    }
+}
+
+fn is_loopback_url(url: &str) -> bool {
+    origin_authority(url).is_some_and(|authority| is_loopback_host(Some(authority)))
+}
+
+fn refuse_demo_database(
+    database_url: &str,
+    app_url: &str,
+    host: Option<&str>,
+    allow_demo: bool,
+) -> bool {
+    is_demo_database(database_url)
+        && !allow_demo
+        && (!is_loopback_url(app_url) || !is_loopback_host(host))
 }
 
 #[derive(Clone)]
@@ -281,11 +521,22 @@ pub(crate) async fn current_user(cx: &Cx) -> Result<Option<User>> {
     let Some(token_hash) = session::token_hash(cx).await? else {
         return Ok(None);
     };
-    let Some(user_id) = context::<SessionStore>(cx).get(&token_hash) else {
+    let mut db = db(cx);
+    let mut sessions = Session::filter(
+        Session::fields()
+            .token_hash()
+            .eq(session_token_hash(&token_hash)),
+    )
+    .exec(&mut db)
+    .await?;
+    let Some(session) = sessions.pop() else {
         return Ok(None);
     };
-    let mut db = db(cx);
-    match User::get_by_id(&mut db, user_id).await {
+    if session.expires_at <= now() {
+        session.delete().exec(&mut db).await?;
+        return Ok(None);
+    }
+    match User::get_by_id(&mut db, session.user_id).await {
         Ok(user) => Ok(Some(user)),
         Err(error) if error.is_record_not_found() => Ok(None),
         Err(error) => Err(error.into()),
@@ -294,8 +545,7 @@ pub(crate) async fn current_user(cx: &Cx) -> Result<Option<User>> {
 
 const CONTENT_SECURITY_POLICY: &str = "default-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; img-src 'self' data:; font-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'";
 
-// Bump the version when app.css changes so browsers do not reuse a cached stylesheet.
-const APP_CSS_HREF: &str = "/assets/app.css?v=3";
+const APP_CSS_HREF: &str = "/assets/app.css?v=8";
 
 const SECURITY_HEADERS: [(&str, &str); 7] = [
     ("content-security-policy", CONTENT_SECURITY_POLICY),
@@ -400,29 +650,46 @@ async fn root(cx: &Cx, slot: Slot<'_>) -> Result<impl View> {
     let today_active = path == "/journal/new" || path == "/journal/edit";
     let settings_active = path.starts_with("/settings");
     let active_month = requested_month(cx);
+    let offset_minutes = ui::tz_offset(cx);
 
-    let (email, name, initial, entry_count, month_groups) = if app_shell {
+    let (email, name, initial, entry_count, month_groups, settings_stats) = if app_shell {
         let user = user.as_ref().expect("app shell implies a signed-in user");
         let mut db = db(cx);
-        let mut entries = Entry::filter(Entry::fields().user_id().eq(user.id))
+        let meta: Vec<(i64, bool)> = Entry::filter(Entry::fields().user_id().eq(user.id))
+            .select((Entry::fields().created_at(), Entry::fields().encrypted()))
             .exec(&mut db)
             .await?;
-        ui::newest_first(&mut entries);
         let name = ui::display_name(&user.email);
         let initial = name
             .chars()
             .next()
             .map(|character| character.to_uppercase().to_string())
             .unwrap_or_else(|| "?".to_owned());
+        let month_buckets = ui::month_buckets_from_dates(
+            meta.iter().map(|(created_at, _)| *created_at),
+            offset_minutes,
+        );
         (
             user.email.clone(),
             name,
             initial,
-            entries.len(),
-            ui::month_groups(&entries),
+            meta.len(),
+            ui::month_groups_from_buckets(month_buckets),
+            ui::stats_from_meta(&meta, offset_minutes),
         )
     } else {
-        (String::new(), String::new(), String::new(), 0, Vec::new())
+        (
+            String::new(),
+            String::new(),
+            String::new(),
+            0,
+            Vec::new(),
+            ui::Stats {
+                entries: 0,
+                words: Some(0),
+                days: 0,
+            },
+        )
     };
     let entry_count_label = format!(
         "{entry_count} {}",
@@ -434,11 +701,18 @@ async fn root(cx: &Cx, slot: Slot<'_>) -> Result<impl View> {
         <html lang="en">
             <head>
                 topcoat::metadata::tags()
-                <meta name="color-scheme" content="dark">
+                <meta name="color-scheme" content="dark light">
                 <link rel="stylesheet" href=(APP_CSS_HREF)>
-                <link rel="icon" href="/assets/logo.svg" type="image/svg+xml">
+                <link rel="icon" href=(format!("/assets/logo.svg?v={ASSET_VERSION}")) type="image/svg+xml">
+                <script src=(format!("/assets/preferences.js?v={ASSET_VERSION}"))></script>
+                <script src=(format!("/assets/vault.js?v={ASSET_VERSION}")) defer=""></script>
+                <script src=(format!("/assets/auth.js?v={ASSET_VERSION}")) defer=""></script>
+                if app_shell {
+                    <script src=(format!("/assets/journal.js?v={ASSET_VERSION}")) defer=""></script>
+                    <script src=(format!("/assets/settings.js?v={ASSET_VERSION}")) defer=""></script>
+                }
             </head>
-            <body>
+            <body data-signed-in=(if app_shell { "true" } else { "false" })>
                 <a class="skip-link" href="#main">"Skip to content"</a>
                 if app_shell {
                     <div class="app-shell">
@@ -446,7 +720,7 @@ async fn root(cx: &Cx, slot: Slot<'_>) -> Result<impl View> {
                             <div class="rail__top">
                                 <div class="rail__brand">
                                     <a class="brand" href=(href!(home)) aria-label="Prefill Journal home">
-                                        <img class="brand__mark" src="/assets/logo.svg" width="20" height="20" alt="">
+                                        <img class="brand__mark" src=(format!("/assets/logo.svg?v={ASSET_VERSION}")) width="20" height="20" alt="">
                                         <span class="brand__copy">
                                             <span class="brand__name">"journal"</span>
                                             <span class="brand__sub">"by prefill"</span>
@@ -468,8 +742,8 @@ async fn root(cx: &Cx, slot: Slot<'_>) -> Result<impl View> {
                                         <span class="rail-link__label">(ui::icon("today")) "Today"</span>
                                         <span class="rail-dot" aria-hidden="true"></span>
                                     </a>
-                                    <a class=(if settings_active { "rail-link rail-link--active" } else { "rail-link" }) href=(href!(crate::settings::settings)) aria-current=(settings_active.then_some("page"))>
-                                        <span class="rail-link__label">(ui::icon("key")) "Settings"</span>
+                                    <a class=(if settings_active { "rail-link rail-link--active" } else { "rail-link" }) href=(href!(crate::settings::settings)) aria-current=(settings_active.then_some("page")) data-open-settings="">
+                                        <span class="rail-link__label">(ui::icon("gear")) "Settings"</span>
                                     </a>
                                 </nav>
                                 <div class="rail__months">
@@ -498,25 +772,80 @@ async fn root(cx: &Cx, slot: Slot<'_>) -> Result<impl View> {
                                         <span class="rail-user__email" title=(email.clone())>(email)</span>
                                     </span>
                                 </div>
-                                <span class="rail__license">"Open source · AGPL-3.0"</span>
+                                <span class="rail__license">"Open source, AGPL-3.0"</span>
                             </div>
                         </aside>
                         <div class="workspace">
                             <main id="main" class="workspace__main">(slot)</main>
+                            <noscript>
+                                <div class="content">
+                                    <div class="content__inner">
+                                        (ui::flash(cx, "Your journal is end-to-end encrypted. Enable JavaScript to unlock and read it.", true))
+                                    </div>
+                                </div>
+                            </noscript>
                         </div>
                     </div>
+                    // Rendered once per signed-in page. The /settings page shows the same
+                    // panel inline instead of duplicating every form in a dialog.
+                    if path != "/settings" {
+                        <dialog class="modal modal--settings" id="settings-dialog" data-settings-dialog="" aria-labelledby="settings-dialog-title">
+                            <div class="modal__panel modal__panel--settings">
+                                <div class="modal__head">
+                                    <h2 id="settings-dialog-title">"Settings"</h2>
+                                    <button class="icon-button" type="button" data-settings-close="" aria-label="Close settings">(ui::icon("close"))</button>
+                                </div>
+                                (crate::settings::panel(cx, user.as_ref().expect("app shell user"), settings_stats))
+                            </div>
+                        </dialog>
+                    }
+                    <dialog class="modal modal--vault" id="vault-dialog" data-vault-dialog="" aria-labelledby="vault-dialog-title">
+                        <div class="modal__panel">
+                            <div class="modal__head">
+                                <h2 id="vault-dialog-title" data-vault-title="">"Unlock your journal"</h2>
+                            </div>
+                            <p class="muted" data-vault-copy="">"Your entries are ciphertext on the server. Enter your vault passphrase to derive the key in this browser."</p>
+                            <p class="flash flash--error" data-vault-error="" hidden=""></p>
+                            <div class="vault-loading" data-vault-loading="">"Checking this browser's vault…"</div>
+                            <form class="auth-form" data-vault-unlock="" hidden="">
+                                <div class="field">
+                                    <label class="field__label" for="vault-unlock-passphrase">"Vault passphrase"</label>
+                                    <input class="input" id="vault-unlock-passphrase" type="password" autocomplete="current-password" maxlength="256" data-vault-passphrase="" required="">
+                                </div>
+                                <button class="btn btn--primary btn--block" type="submit">"Unlock journal"</button>
+                            </form>
+                            <form class="auth-form" data-vault-setup="" hidden="">
+                                <p class="small muted">"This account has no vault yet. Choose a vault passphrase different from your login password. The server stores only the wrapped key. If you lose this passphrase, the entries cannot be recovered."</p>
+                                <div class="field">
+                                    <label class="field__label" for="vault-setup-passphrase">"New vault passphrase"</label>
+                                    <input class="input" id="vault-setup-passphrase" type="password" autocomplete="new-password" minlength="8" maxlength="256" data-vault-setup-passphrase="" required="">
+                                </div>
+                                <div class="field">
+                                    <label class="field__label" for="vault-setup-confirm">"Confirm vault passphrase"</label>
+                                    <input class="input" id="vault-setup-confirm" type="password" autocomplete="new-password" minlength="8" maxlength="256" data-vault-setup-confirm="" required="">
+                                </div>
+                                <button class="btn btn--primary btn--block" type="submit">"Set up encryption"</button>
+                            </form>
+                            <div class="modal__foot">
+                                <span class="mono muted">"AES-256-GCM and PBKDF2-SHA256"</span>
+                                <form method="post" action=(href!(crate::auth::logout))>
+                                    <button class="btn btn--ghost btn--small" type="submit">"Sign out"</button>
+                                </form>
+                            </div>
+                        </div>
+                    </dialog>
                 } else {
                     <div class="guest-shell">
                         <header class="guest-header">
                             <a class="brand" href=(href!(home)) aria-label="Prefill Journal home">
-                                <img class="brand__mark" src="/assets/logo.svg" width="24" height="24" alt="">
+                                <img class="brand__mark" src=(format!("/assets/logo.svg?v={ASSET_VERSION}")) width="24" height="24" alt="">
                                 <span class="brand__copy">
                                     <span class="brand__name">"journal"</span>
                                     <span class="brand__sub">"by prefill"</span>
                                 </span>
                             </a>
                             <nav class="guest-nav" aria-label="Main navigation">
-                                <span class="status-pill status-pill--wide"><span class="dot"></span>"Open source · AGPL-3.0"</span>
+                                <span class="status-pill status-pill--wide"><span class="dot"></span>"Open source, AGPL-3.0"</span>
                                 if signed_in {
                                     <a class="btn btn--small" href=(href!(crate::journal::journal))>"Open journal"</a>
                                 } else {
@@ -527,8 +856,8 @@ async fn root(cx: &Cx, slot: Slot<'_>) -> Result<impl View> {
                         </header>
                         <main id="main" class="guest-main">(slot)</main>
                         <footer class="guest-footer">
-                            <span>"Prefill Journal · AGPL-3.0"</span>
-                            <span>"Rust · Topcoat · Tiptap"</span>
+                            <span>"Prefill Journal, AGPL-3.0"</span>
+                            <span>"Rust, Topcoat and Tiptap"</span>
                         </footer>
                     </div>
                 }
@@ -544,8 +873,8 @@ async fn home(cx: &Cx) -> Result<impl View> {
         return Ok(view! {
             <section class="hero">
                 <div class="hero__copy">
-                    <span class="eyebrow">"Open source · AGPL-3.0"</span>
-                    <h1 class="hero__title">"A quiet place to " <span class="hero__accent">"write"</span>"."</h1>
+                    <span class="eyebrow">"Open source, AGPL-3.0"</span>
+                    <h1 class="hero__title">"A quiet place to write."</h1>
                     <p class="lede">"Prefill Journal is a rich-text journal that keeps the tools simple and the words yours. Write, search and revisit your days."</p>
                     <div class="hero__actions">
                         <a class="btn btn--primary" href=(href!(crate::auth::register_page))>"Start writing" (ui::icon("arrow-right"))</a>
@@ -581,17 +910,14 @@ async fn home(cx: &Cx) -> Result<impl View> {
             </section>
             <section class="feature-grid" aria-label="Why Prefill Journal">
                 <article class="feature-card">
-                    <span class="eyebrow">"01 · Capture"</span>
                     <h2>"Rich text, no noise"</h2>
                     <p>"Headings, lists, quotes and code in a focused Tiptap editor. Your formatting stays out of the way."</p>
                 </article>
                 <article class="feature-card">
-                    <span class="eyebrow">"02 · Protect"</span>
-                    <h2>"Private by default"</h2>
-                    <p>"Email verification and per-account ownership checks. Only you can open, edit or delete your entries."</p>
+                    <h2>"End-to-end encrypted"</h2>
+                    <p>"Entries are encrypted with AES-256-GCM in your browser using a vault passphrase the server never sees. Ownership checks still gate every route."</p>
                 </article>
                 <article class="feature-card">
-                    <span class="eyebrow">"03 · Keep"</span>
                     <h2>"Yours to keep"</h2>
                     <p>"Open source under AGPL-3.0, Postgres-ready and exportable. Run it on your own machine when you want."</p>
                 </article>
@@ -599,12 +925,13 @@ async fn home(cx: &Cx) -> Result<impl View> {
         }.boxed());
     };
 
+    let offset_minutes = ui::tz_offset(cx);
     let mut db = db(cx);
-    let mut entries = Entry::filter(Entry::fields().user_id().eq(user.id))
+    let meta: Vec<(i64, bool)> = Entry::filter(Entry::fields().user_id().eq(user.id))
+        .select((Entry::fields().created_at(), Entry::fields().encrypted()))
         .exec(&mut db)
         .await?;
-    ui::newest_first(&mut entries);
-    let stats = ui::stats(&entries);
+    let stats = ui::stats_from_meta(&meta, offset_minutes);
     let entries_label = if stats.entries == 1 {
         "entry"
     } else {
@@ -615,10 +942,20 @@ async fn home(cx: &Cx) -> Result<impl View> {
     } else {
         "days written"
     };
-    let recent = entries
-        .iter()
-        .take(3)
-        .map(|entry| (entry.id, entry.title.clone(), entry.created_at))
+    let recent = Entry::filter(Entry::fields().user_id().eq(user.id))
+        .order_by(Entry::fields().created_at().desc())
+        .limit(3)
+        .exec(&mut db)
+        .await?
+        .into_iter()
+        .map(|entry| {
+            (
+                entry.id,
+                entry.title.clone(),
+                entry.created_at,
+                entry.encrypted,
+            )
+        })
         .collect::<Vec<_>>();
     let name = ui::display_name(&user.email);
     let prompt = ui::writing_prompt();
@@ -628,7 +965,7 @@ async fn home(cx: &Cx) -> Result<impl View> {
             <div class="page-bar__inner page-bar__inner--wide">
                 <div class="page-bar__title">
                     <span class="tag tag--outline">"Overview"</span>
-                    <h1>(ui::today_line())</h1>
+                    <h1>(ui::today_line(offset_minutes))</h1>
                 </div>
                 <div class="page-bar__actions">
                     <a class="btn btn--primary btn--small" href=(href!(crate::journal::new_entry))>(ui::icon("pen")) "New entry"</a>
@@ -648,7 +985,13 @@ async fn home(cx: &Cx) -> Result<impl View> {
                         <span class="stat__label">(entries_label)</span>
                     </div>
                     <div class="stat">
-                        <span class="stat__value">(stats.words.to_string())</span>
+                        <span class="stat__value" data-stat-words="">
+                            if let Some(words) = stats.words {
+                                (words.to_string())
+                            } else {
+                                "—"
+                            }
+                        </span>
                         <span class="stat__label">"words"</span>
                     </div>
                     <div class="stat">
@@ -671,11 +1014,15 @@ async fn home(cx: &Cx) -> Result<impl View> {
                             </div>
                         } else {
                             <ul class="recent-list">
-                                for (id, title, created_at) in recent {
+                                for (id, title, created_at, encrypted) in recent {
                                     <li>
                                         <a class="recent-item" href=(format!("/journal/view?id={id}"))>
-                                            <span class="recent-item__title">(title)</span>
-                                            <time class="mono muted" datetime=(ui::iso_date(created_at))>(ui::entry_date(created_at))</time>
+                                            if encrypted {
+                                                <span class="recent-item__title" data-cipher-title=(title)>"Encrypted entry"</span>
+                                            } else {
+                                                <span class="recent-item__title">(title)</span>
+                                            }
+                                            <time class="mono muted" datetime=(ui::iso_date(created_at))>(ui::entry_date(created_at, offset_minutes))</time>
                                         </a>
                                     </li>
                                 }
@@ -698,9 +1045,11 @@ fn asset_response(bytes: &'static [u8], content_type: &'static str) -> Response 
     let mut response = Response::new(Body::from(bytes));
     let headers = response.headers_mut();
     headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(content_type));
+    // Every asset URL carries ASSET_VERSION, so a one-year immutable cache is
+    // safe. Bump the constant whenever a file changes.
     headers.insert(
         header::CACHE_CONTROL,
-        HeaderValue::from_static("public, max-age=86400"),
+        HeaderValue::from_static("public, max-age=31536000, immutable"),
     );
     response
 }
@@ -708,14 +1057,55 @@ fn asset_response(bytes: &'static [u8], content_type: &'static str) -> Response 
 #[route(GET "/assets/app.css")]
 pub async fn app_css(cx: &Cx) -> Result<Response> {
     let _ = cx;
-    let mut response = asset_response(
+    Ok(asset_response(
         include_bytes!("../assets/app.css"),
         "text/css; charset=utf-8",
-    );
-    response
-        .headers_mut()
-        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
-    Ok(response)
+    ))
+}
+
+#[route(GET "/assets/preferences.js")]
+pub async fn preferences_js(cx: &Cx) -> Result<Response> {
+    let _ = cx;
+    Ok(asset_response(
+        include_bytes!("../assets/preferences.js"),
+        "text/javascript; charset=utf-8",
+    ))
+}
+
+#[route(GET "/assets/vault.js")]
+pub async fn vault_js(cx: &Cx) -> Result<Response> {
+    let _ = cx;
+    Ok(asset_response(
+        include_bytes!("../assets/vault.js"),
+        "text/javascript; charset=utf-8",
+    ))
+}
+
+#[route(GET "/assets/auth.js")]
+pub async fn auth_js(cx: &Cx) -> Result<Response> {
+    let _ = cx;
+    Ok(asset_response(
+        include_bytes!("../assets/auth.js"),
+        "text/javascript; charset=utf-8",
+    ))
+}
+
+#[route(GET "/assets/journal.js")]
+pub async fn journal_js(cx: &Cx) -> Result<Response> {
+    let _ = cx;
+    Ok(asset_response(
+        include_bytes!("../assets/journal.js"),
+        "text/javascript; charset=utf-8",
+    ))
+}
+
+#[route(GET "/assets/settings.js")]
+pub async fn settings_js(cx: &Cx) -> Result<Response> {
+    let _ = cx;
+    Ok(asset_response(
+        include_bytes!("../assets/settings.js"),
+        "text/javascript; charset=utf-8",
+    ))
 }
 
 #[route(GET "/assets/editor.js")]
@@ -813,7 +1203,9 @@ pub async fn health(cx: &Cx) -> Result<Response> {
 
 #[cfg(test)]
 mod tests {
-    use super::origin_authority;
+    use super::{
+        RateLimiter, is_demo_database, origin_authority, refuse_demo_database, secure_cookies_for,
+    };
 
     #[test]
     fn origin_authority_keeps_the_host_and_port() {
@@ -832,5 +1224,61 @@ mod tests {
         assert_eq!(origin_authority("null"), None);
         assert_eq!(origin_authority("file:///tmp/page.html"), None);
         assert_eq!(origin_authority("https:///path"), None);
+    }
+
+    #[test]
+    fn secure_cookies_never_weaken_https() {
+        assert!(secure_cookies_for("https://journal.example", Some("1")));
+        assert!(secure_cookies_for("HTTPS://journal.example", None));
+        assert!(!secure_cookies_for("http://127.0.0.1:3000", None));
+        assert!(!secure_cookies_for("http://127.0.0.1:3000", Some("1")));
+        assert!(secure_cookies_for("http://127.0.0.1:3000", Some("0")));
+    }
+
+    #[test]
+    fn demo_database_is_refused_off_localhost() {
+        assert!(refuse_demo_database(
+            "sqlite:prefill.db",
+            "https://journal.example",
+            Some("0.0.0.0"),
+            false,
+        ));
+        assert!(refuse_demo_database(
+            "sqlite:/srv/data/prefill.db",
+            "http://127.0.0.1:3000",
+            Some("0.0.0.0"),
+            false,
+        ));
+        assert!(!refuse_demo_database(
+            "sqlite:prefill.db",
+            "http://127.0.0.1:3000",
+            Some("127.0.0.1"),
+            false,
+        ));
+        assert!(!refuse_demo_database(
+            "sqlite:prefill.db",
+            "https://journal.example",
+            Some("0.0.0.0"),
+            true,
+        ));
+        assert!(!refuse_demo_database(
+            "postgres://user:pass@db/prefill.db",
+            "https://journal.example",
+            Some("0.0.0.0"),
+            false,
+        ));
+        assert!(is_demo_database("sqlite:./prefill.db?mode=rwc"));
+        assert!(!is_demo_database("sqlite:journal.db"));
+    }
+
+    #[test]
+    fn rate_limiter_blocks_then_clears() {
+        let limiter = RateLimiter::default();
+        assert!(limiter.allow("login:127.0.0.1", 2, 60));
+        assert!(limiter.allow("login:127.0.0.1", 2, 60));
+        assert!(!limiter.allow("login:127.0.0.1", 2, 60));
+        assert!(limiter.allow("login:127.0.0.2", 2, 60));
+        limiter.clear("login:127.0.0.1");
+        assert!(limiter.allow("login:127.0.0.1", 2, 60));
     }
 }

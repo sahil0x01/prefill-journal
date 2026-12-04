@@ -1,10 +1,11 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::LazyLock;
 
-use time::OffsetDateTime;
 use time::format_description::FormatItem;
 use time::macros::format_description;
+use time::{Date, Month, OffsetDateTime, UtcOffset};
 use topcoat::context::Cx;
+use topcoat::cookie::Cookies;
 use topcoat::view::{BoxView, Unescaped, ViewExt, view};
 
 use crate::{Entry, now};
@@ -35,11 +36,11 @@ static ALLOWED_TAGS: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
 const DATE_FORMAT: &[FormatItem<'static>] =
     format_description!("[month repr:short] [day padding:none], [year]");
 const DAY_LINE_FORMAT: &[FormatItem<'static>] =
-    format_description!("[month repr:short] [day padding:none], [year] · [weekday repr:long]");
+    format_description!("[weekday repr:long], [month repr:short] [day padding:none], [year]");
 const TODAY_LINE_FORMAT: &[FormatItem<'static>] =
     format_description!("[weekday repr:long], [month repr:long] [day padding:none], [year]");
 const FULL_DATE_FORMAT: &[FormatItem<'static>] =
-    format_description!("[month repr:long] [day padding:none], [year] at [hour]:[minute] UTC");
+    format_description!("[month repr:long] [day padding:none], [year] at [hour]:[minute]");
 const TIME_FORMAT: &[FormatItem<'static>] = format_description!("[hour]:[minute]");
 const ISO_FORMAT: &[FormatItem<'static>] =
     format_description!("[year]-[month]-[day]T[hour]:[minute]:[second]Z");
@@ -218,54 +219,131 @@ fn timestamp(created_at: i64) -> Option<OffsetDateTime> {
     OffsetDateTime::from_unix_timestamp(created_at).ok()
 }
 
-pub fn entry_date(created_at: i64) -> String {
-    let Some(date) = timestamp(created_at) else {
+/// Minutes east of UTC, from the `tz_offset` cookie written by preferences.js.
+/// The value is bounded to real-world UTC offsets and defaults to UTC.
+pub fn tz_offset(cx: &Cx) -> i32 {
+    topcoat::cookie::cookies(cx)
+        .get("tz_offset")
+        .and_then(|cookie| cookie.value_trimmed().parse::<i32>().ok())
+        .filter(|offset| (-840..=840).contains(offset))
+        .unwrap_or(0)
+}
+
+fn local_datetime(created_at: i64, offset_minutes: i32) -> Option<OffsetDateTime> {
+    let offset = UtcOffset::from_whole_seconds(offset_minutes * 60).ok()?;
+    Some(timestamp(created_at)?.to_offset(offset))
+}
+
+pub fn local_day_index(created_at: i64, offset_minutes: i32) -> i64 {
+    (created_at + i64::from(offset_minutes) * 60).div_euclid(86_400)
+}
+
+pub fn local_day_start(day_index: i64, offset_minutes: i32) -> i64 {
+    day_index * 86_400 - i64::from(offset_minutes) * 60
+}
+
+pub fn last_days_start(days: i64, offset_minutes: i32) -> i64 {
+    local_day_start(
+        local_day_index(now(), offset_minutes) - (days - 1).max(0),
+        offset_minutes,
+    )
+}
+
+pub fn current_week_start(offset_minutes: i32) -> i64 {
+    let Some(date) = local_datetime(now(), offset_minutes) else {
+        return local_day_start(local_day_index(now(), offset_minutes), offset_minutes);
+    };
+    let weekday = i64::from(date.weekday().number_days_from_monday());
+    local_day_start(
+        local_day_index(now(), offset_minutes) - weekday,
+        offset_minutes,
+    )
+}
+
+pub fn month_bounds(key: &str, offset_minutes: i32) -> Option<(i64, i64)> {
+    let (year, month) = key.split_once('-')?;
+    let year = year.parse::<i32>().ok()?;
+    let month = Month::try_from(month.parse::<u8>().ok()?).ok()?;
+    let offset = UtcOffset::from_whole_seconds(offset_minutes * 60).ok()?;
+    let start = Date::from_calendar_date(year, month, 1)
+        .ok()?
+        .with_hms(0, 0, 0)
+        .ok()?
+        .assume_offset(offset)
+        .unix_timestamp();
+    let (next_year, next_month) = if month == Month::December {
+        (year + 1, Month::January)
+    } else {
+        (year, Month::try_from(u8::from(month) + 1).ok()?)
+    };
+    let end = Date::from_calendar_date(next_year, next_month, 1)
+        .ok()?
+        .with_hms(0, 0, 0)
+        .ok()?
+        .assume_offset(offset)
+        .unix_timestamp();
+    Some((start, end))
+}
+
+fn tz_label(offset_minutes: i32) -> String {
+    if offset_minutes == 0 {
+        return "UTC".to_owned();
+    }
+    let sign = if offset_minutes < 0 { '-' } else { '+' };
+    let total = offset_minutes.abs();
+    format!("UTC{sign}{:02}:{:02}", total / 60, total % 60)
+}
+
+pub fn entry_date(created_at: i64, offset_minutes: i32) -> String {
+    let Some(date) = local_datetime(created_at, offset_minutes) else {
         return "Unknown date".to_owned();
     };
 
-    let day = created_at.div_euclid(86_400);
-    let today = now().div_euclid(86_400);
+    let day = local_day_index(created_at, offset_minutes);
+    let today = local_day_index(now(), offset_minutes);
     let time = date
         .format(TIME_FORMAT)
         .unwrap_or_else(|_| "00:00".to_owned());
 
     match today - day {
-        0 => format!("Today · {time}"),
-        1 => format!("Yesterday · {time}"),
+        0 => format!("Today at {time}"),
+        1 => format!("Yesterday at {time}"),
         _ => date
             .format(DATE_FORMAT)
             .unwrap_or_else(|_| "Unknown date".to_owned()),
     }
 }
 
-pub fn entry_day_line(created_at: i64) -> String {
-    timestamp(created_at)
+pub fn entry_day_line(created_at: i64, offset_minutes: i32) -> String {
+    local_datetime(created_at, offset_minutes)
         .and_then(|date| date.format(DAY_LINE_FORMAT).ok())
         .unwrap_or_else(|| "Unknown date".to_owned())
 }
 
-pub fn today_line() -> String {
-    timestamp(now())
+pub fn today_line(offset_minutes: i32) -> String {
+    local_datetime(now(), offset_minutes)
         .and_then(|date| date.format(TODAY_LINE_FORMAT).ok())
         .unwrap_or_else(|| "Today".to_owned())
 }
 
-pub fn entry_time(created_at: i64) -> String {
-    timestamp(created_at)
+pub fn entry_time(created_at: i64, offset_minutes: i32) -> String {
+    local_datetime(created_at, offset_minutes)
         .and_then(|date| date.format(TIME_FORMAT).ok())
         .unwrap_or_else(|| "00:00".to_owned())
 }
 
-pub fn is_today(created_at: i64) -> bool {
-    created_at.div_euclid(86_400) == now().div_euclid(86_400)
+pub fn is_today(created_at: i64, offset_minutes: i32) -> bool {
+    local_day_index(created_at, offset_minutes) == local_day_index(now(), offset_minutes)
 }
 
-pub fn full_date(created_at: i64) -> String {
-    timestamp(created_at)
+pub fn full_date(created_at: i64, offset_minutes: i32) -> String {
+    local_datetime(created_at, offset_minutes)
         .and_then(|date| date.format(FULL_DATE_FORMAT).ok())
+        .map(|date| format!("{date} {}", tz_label(offset_minutes)))
         .unwrap_or_else(|| "Unknown date".to_owned())
 }
 
+/// ISO 8601 in UTC, suitable for a `<time datetime>` attribute.
 pub fn iso_date(created_at: i64) -> String {
     timestamp(created_at)
         .and_then(|date| date.format(ISO_FORMAT).ok())
@@ -283,10 +361,6 @@ pub fn display_name(email: &str) -> String {
 pub fn writing_prompt() -> &'static str {
     let index = (now() / 86_400).rem_euclid(PROMPTS.len() as i64) as usize;
     PROMPTS[index]
-}
-
-pub fn newest_first(entries: &mut [Entry]) {
-    entries.sort_by_key(|entry| std::cmp::Reverse(entry.created_at));
 }
 
 #[derive(Debug, Clone)]
@@ -313,8 +387,9 @@ pub fn valid_month(key: &str) -> bool {
     (1..=12).contains(&month)
 }
 
-pub fn month_key(created_at: i64) -> String {
-    timestamp(created_at)
+#[cfg(test)]
+pub fn month_key(created_at: i64, offset_minutes: i32) -> String {
+    local_datetime(created_at, offset_minutes)
         .and_then(|date| date.format(MONTH_KEY_FORMAT).ok())
         .unwrap_or_else(|| "1970-01".to_owned())
 }
@@ -334,11 +409,19 @@ pub fn month_title(key: &str) -> String {
 }
 
 /// Newest first, with one bucket per calendar month that has entries.
-pub fn month_buckets(entries: &[Entry]) -> Vec<MonthBucket> {
+#[cfg(test)]
+pub fn month_buckets(entries: &[Entry], offset_minutes: i32) -> Vec<MonthBucket> {
+    month_buckets_from_dates(entries.iter().map(|entry| entry.created_at), offset_minutes)
+}
+
+pub fn month_buckets_from_dates(
+    dates: impl IntoIterator<Item = i64>,
+    offset_minutes: i32,
+) -> Vec<MonthBucket> {
     let mut buckets: BTreeMap<String, MonthBucket> = BTreeMap::new();
 
-    for entry in entries {
-        let Some(date) = timestamp(entry.created_at) else {
+    for created_at in dates {
+        let Some(date) = local_datetime(created_at, offset_minutes) else {
             continue;
         };
         let key = date
@@ -365,9 +448,9 @@ pub fn month_buckets(entries: &[Entry]) -> Vec<MonthBucket> {
     buckets
 }
 
-pub fn month_groups(entries: &[Entry]) -> Vec<(i32, Vec<MonthBucket>)> {
+pub fn month_groups_from_buckets(buckets: Vec<MonthBucket>) -> Vec<(i32, Vec<MonthBucket>)> {
     let mut groups: Vec<(i32, Vec<MonthBucket>)> = Vec::new();
-    for bucket in month_buckets(entries) {
+    for bucket in buckets {
         match groups.last_mut() {
             Some((year, months)) if *year == bucket.year => months.push(bucket),
             _ => groups.push((bucket.year, vec![bucket])),
@@ -379,22 +462,44 @@ pub fn month_groups(entries: &[Entry]) -> Vec<(i32, Vec<MonthBucket>)> {
 #[derive(Debug, Clone, Copy)]
 pub struct Stats {
     pub entries: usize,
-    pub words: usize,
+    /// `None` when any entry is encrypted: the server cannot count words it
+    /// cannot read. The browser fills this in after unlocking.
+    pub words: Option<usize>,
     pub days: usize,
 }
 
-pub fn stats(entries: &[Entry]) -> Stats {
+#[cfg(test)]
+pub fn stats(entries: &[Entry], offset_minutes: i32) -> Stats {
     let mut days = BTreeSet::new();
-    let mut words = 0;
+    let mut words = Some(0usize);
 
     for entry in entries {
-        days.insert(entry.created_at.div_euclid(86_400));
-        words += word_count(&entry.content);
+        days.insert(local_day_index(entry.created_at, offset_minutes));
+        if entry.encrypted {
+            words = None;
+        } else if let Some(total) = words.as_mut() {
+            *total += word_count(&entry.content);
+        }
     }
 
     Stats {
         entries: entries.len(),
         words,
+        days: days.len(),
+    }
+}
+
+/// Stats from `(created_at, encrypted)` metadata, without loading content.
+pub fn stats_from_meta(meta: &[(i64, bool)], offset_minutes: i32) -> Stats {
+    let mut days = BTreeSet::new();
+    let mut encrypted = false;
+    for (created_at, is_encrypted) in meta {
+        days.insert(local_day_index(*created_at, offset_minutes));
+        encrypted |= *is_encrypted;
+    }
+    Stats {
+        entries: meta.len(),
+        words: if encrypted { None } else { Some(0) },
         days: days.len(),
     }
 }
@@ -414,13 +519,17 @@ pub fn icon(name: &str) -> Unescaped<String> {
         "logout" => r#"<path d="M10 4H4v16h6M14 8l4 4-4 4M8 12h10"/>"#,
         "arrow-left" => r#"<path d="M19 12H5M11 6l-6 6 6 6"/>"#,
         "arrow-right" => r#"<path d="M4 12h16M13 5l7 7-7 7"/>"#,
+        "close" => r#"<path d="M6 6l12 12M18 6 6 18"/>"#,
         "download" => r#"<path d="M12 3v12M7 10l5 5 5-5M4 20h16"/>"#,
         "trash" => r#"<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/>"#,
         "check" => r#"<path d="m4 12 5 5L20 6"/>"#,
         "alert" => r#"<path d="M12 3 2 21h20L12 3Z"/><path d="M12 9v5M12 17h.01"/>"#,
         "user" => r#"<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/>"#,
         "chevron-right" => r#"<path d="m9 5 7 7-7 7"/>"#,
-        "plus" => r#"<path d="M12 4v16M4 12h16"/>"#,
+        "gear" => {
+            r#"<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M19.1 4.9 17 7M7 17l-2.1 2.1"/>"#
+        }
+        "plus" => r#"<path d="M4 12h16M12 4v16"/>"#,
         _ => "",
     };
     Unescaped::new_unchecked(format!(
@@ -459,21 +568,32 @@ pub fn login_required<'a>(cx: &'a Cx) -> BoxView<'a> {
     .boxed()
 }
 
-pub fn entry_card<'a>(cx: &'a Cx, entry: &Entry) -> BoxView<'a> {
+pub fn entry_card<'a>(cx: &'a Cx, entry: &Entry, offset_minutes: i32) -> BoxView<'a> {
+    let encrypted = entry.encrypted;
     let title = entry.title.clone();
-    let content = sanitize_html(&entry.content);
-    let empty = plain_text(&content).is_empty();
-    let words = word_count(&content);
-    let day_line = entry_day_line(entry.created_at);
-    let time = entry_time(entry.created_at);
-    let full = full_date(entry.created_at);
+    let content_cipher = entry.content.clone();
+    let content = if encrypted {
+        String::new()
+    } else {
+        sanitize_html(&content_cipher)
+    };
+    let empty = !encrypted && plain_text(&content).is_empty();
+    let words = (!encrypted).then(|| word_count(&content));
+    let day_line = entry_day_line(entry.created_at, offset_minutes);
+    let time = entry_time(entry.created_at, offset_minutes);
+    let full = full_date(entry.created_at, offset_minutes);
     let iso = iso_date(entry.created_at);
-    let today = is_today(entry.created_at);
+    let today = is_today(entry.created_at, offset_minutes);
     let view_href = format!("/journal/view?id={}", entry.id);
     let edit_href = format!("/journal/edit?id={}", entry.id);
     let delete_href = format!("/journal/delete?id={}", entry.id);
     let entry_number = format!("Entry #{}", entry.id);
     let entry_id = entry.id;
+    let title_placeholder = if encrypted {
+        "Encrypted entry".to_owned()
+    } else {
+        title.clone()
+    };
 
     view! {
         <article class=(if today { "entry-card entry-card--today" } else { "entry-card" }) id=(format!("entry-{entry_id}"))>
@@ -484,10 +604,31 @@ pub fn entry_card<'a>(cx: &'a Cx, entry: &Entry) -> BoxView<'a> {
                     }
                     <time class="entry-card__date" datetime=(iso) title=(full)>(day_line)</time>
                 </div>
-                <span class="entry-card__stats">(format!("{time} · {words} words"))</span>
+                <span class="entry-card__stats">
+                    (format!("{time}, "))
+                    if let Some(words) = words {
+                        (format!("{words} words"))
+                    } else {
+                        <span data-word-count="entry">"—"</span>
+                    }
+                </span>
             </header>
-            <h2 class="entry-card__title"><a href=(view_href.clone())>(title)</a></h2>
-            if empty {
+            <h2 class="entry-card__title">
+                <a href=(view_href.clone())>
+                    if encrypted {
+                        <span data-cipher-title=(title.clone())>(title_placeholder.clone())</span>
+                    } else {
+                        (title_placeholder.clone())
+                    }
+                </a>
+            </h2>
+            if encrypted {
+                <div class="entry-card__body">
+                    <div class="prose" data-cipher-content=(content_cipher.clone())>
+                        <p class="muted" data-encrypted-placeholder="">"Locked entry. Unlock your journal to read it."</p>
+                    </div>
+                </div>
+            } else if empty {
                 <p class="muted">"No text in this entry yet."</p>
             } else {
                 <div class="entry-card__body">
@@ -510,8 +651,9 @@ pub fn entry_card<'a>(cx: &'a Cx, entry: &Entry) -> BoxView<'a> {
 #[cfg(test)]
 mod tests {
     use super::{
-        entry_date, full_date, iso_date, month_buckets, month_title, plain_text, sanitize_html,
-        snippet, stats, valid_month, word_count,
+        entry_date, full_date, iso_date, local_day_index, local_day_start, month_bounds,
+        month_buckets, month_key, month_title, plain_text, sanitize_html, snippet, stats,
+        valid_month, word_count,
     };
     use crate::Entry;
 
@@ -522,6 +664,7 @@ mod tests {
             title: "Day".to_owned(),
             content: "<p>text</p>".to_owned(),
             created_at,
+            encrypted: false,
         }
     }
 
@@ -567,8 +710,30 @@ mod tests {
     #[test]
     fn dates_are_stable_utc_values() {
         assert_eq!(iso_date(0), "1970-01-01T00:00:00Z");
-        assert_eq!(full_date(0), "January 1, 1970 at 00:00 UTC");
-        assert!(entry_date(0).contains("1970"));
+        assert_eq!(full_date(0, 0), "January 1, 1970 at 00:00 UTC");
+        assert!(entry_date(0, 0).contains("1970"));
+        assert_eq!(month_key(0, 330), "1970-01");
+        assert_eq!(month_key(0, -300), "1969-12");
+    }
+
+    #[test]
+    fn local_day_boundaries_follow_the_offset() {
+        assert_eq!(local_day_index(0, 330), 0);
+        assert_eq!(local_day_index(0, -300), -1);
+        assert_eq!(local_day_start(0, 330), -19_800);
+        assert_eq!(local_day_start(0, -300), 18_000);
+        assert_eq!(local_day_index(local_day_start(12, 330), 330), 12);
+        assert_eq!(local_day_index(local_day_start(12, -300), -300), 12);
+    }
+
+    #[test]
+    fn month_bounds_respect_the_local_offset() {
+        let (start, end) = month_bounds("2026-01", 330).expect("january bounds");
+        assert_eq!(month_key(start - 1, 330), "2025-12");
+        assert_eq!(month_key(start, 330), "2026-01");
+        assert_eq!(month_key(end - 1, 330), "2026-01");
+        assert_eq!(month_key(end, 330), "2026-02");
+        assert_eq!(end - start, 31 * 86_400);
     }
 
     #[test]
@@ -580,6 +745,7 @@ mod tests {
                 title: "Monday".to_owned(),
                 content: "<p>one two</p>".to_owned(),
                 created_at: 86_400,
+                encrypted: false,
             },
             Entry {
                 id: 2,
@@ -587,6 +753,7 @@ mod tests {
                 title: "Same day".to_owned(),
                 content: "<p>three four five</p>".to_owned(),
                 created_at: 90_000,
+                encrypted: false,
             },
             Entry {
                 id: 3,
@@ -594,13 +761,20 @@ mod tests {
                 title: "Next day".to_owned(),
                 content: "<p>six</p>".to_owned(),
                 created_at: 172_800,
+                encrypted: false,
             },
         ];
 
-        let stats = stats(&entries);
-        assert_eq!(stats.entries, 3);
-        assert_eq!(stats.words, 6);
-        assert_eq!(stats.days, 2);
+        let summary = stats(&entries, 0);
+        assert_eq!(summary.entries, 3);
+        assert_eq!(summary.words, Some(6));
+        assert_eq!(summary.days, 2);
+
+        let mut locked = entry(86_400);
+        locked.encrypted = true;
+        locked.title = "v1.ciphertext".to_owned();
+        locked.content = "v1.ciphertext".to_owned();
+        assert_eq!(stats(&[locked], 0).words, None);
     }
 
     #[test]
@@ -623,7 +797,7 @@ mod tests {
             entry(0),
             entry(1_735_689_600), // 2025-01-01
         ];
-        let buckets = month_buckets(&entries);
+        let buckets = month_buckets(&entries, 0);
         assert_eq!(buckets.len(), 2);
         assert_eq!(buckets[0].key, "2025-01");
         assert_eq!(buckets[0].count, 1);

@@ -653,16 +653,37 @@
       }
     }
 
+    function syncMediaIds() {
+      var input = document.querySelector("#media-ids-input");
+      if (!input) {
+        return;
+      }
+      var ids = [];
+      (function collect(node) {
+        if (!node) {
+          return;
+        }
+        if (node.type === "prefillMedia" && node.attrs && node.attrs.id) {
+          ids.push(node.attrs.id);
+        }
+        (node.content || []).forEach(collect);
+      })(editor.getJSON());
+      input.value = ids.join(",");
+    }
+
     function insertMedia(meta) {
       editor
         .chain()
         .focus()
-        .insertContent({
+        .insertContentAt(editor.state.selection.to, {
           type: "prefillMedia",
           attrs: { id: meta.id, kind: meta.kind },
         })
         .run();
+      syncMediaIds();
     }
+
+    editor.on("update", syncMediaIds);
 
     async function startMediaUpload(file, kind) {
       if (mediaUpload) {
@@ -842,24 +863,7 @@
         return;
       }
 
-      var mediaIdsInput = document.querySelector("#media-ids-input");
-      if (mediaIdsInput) {
-        var mediaIds = [];
-        (function collect(node) {
-          if (!node) {
-            return;
-          }
-          if (
-            node.type === "prefillMedia" &&
-            node.attrs &&
-            node.attrs.id
-          ) {
-            mediaIds.push(node.attrs.id);
-          }
-          (node.content || []).forEach(collect);
-        })(editor.getJSON());
-        mediaIdsInput.value = mediaIds.join(",");
-      }
+      syncMediaIds();
 
       var editorCard = form.querySelector(".editor-card");
       form.setAttribute("aria-busy", "true");

@@ -28,7 +28,7 @@ use topcoat::{
 
 /// Bump when any file in `assets/` changes. Asset URLs are content-versioned
 /// and served with a long immutable cache lifetime.
-pub const ASSET_VERSION: &str = "11";
+pub const ASSET_VERSION: &str = "12";
 
 pub fn app_url() -> String {
     std::env::var("APP_URL").unwrap_or_else(|_| "http://127.0.0.1:3000".to_string())
@@ -576,7 +576,7 @@ pub(crate) async fn current_user(cx: &Cx) -> Result<Option<User>> {
     }
 }
 
-const APP_CSS_HREF: &str = "/assets/app.css?v=11";
+const APP_CSS_HREF: &str = "/assets/app.css?v=12";
 
 const SECURITY_HEADERS: [(&str, &str); 6] = [
     ("cross-origin-opener-policy", "same-origin"),

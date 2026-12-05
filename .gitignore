@@ -2,5 +2,6 @@
 .env
 .env.production
 /outbox/
+/media/
 /prefill.db-shm
 /prefill.db-wal

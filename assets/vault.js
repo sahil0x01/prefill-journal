@@ -216,8 +216,63 @@
     return decoder.decode(plaintext);
   }
 
+  var MEDIA_MAGIC = new Uint8Array([0x50, 0x4d, 0x44, 0x31]);
+  var MEDIA_OVERHEAD = MEDIA_MAGIC.length + 12 + 16;
+
+  async function encryptBytes(field, input) {
+    var key = await getVaultKey();
+    if (!key) {
+      throw new Error("The journal is locked.");
+    }
+    var bytes = input instanceof Uint8Array ? input : new Uint8Array(input);
+    var iv = randomBytes(12);
+    var ciphertext = await cryptoApi().encrypt(
+      {
+        name: "AES-GCM",
+        iv: iv,
+        additionalData: encoder.encode(AAD + ":" + field),
+      },
+      key,
+      bytes,
+    );
+    var payload = new Uint8Array(MEDIA_OVERHEAD + ciphertext.byteLength);
+    payload.set(MEDIA_MAGIC, 0);
+    payload.set(iv, MEDIA_MAGIC.length);
+    payload.set(new Uint8Array(ciphertext), MEDIA_MAGIC.length + 12);
+    return payload;
+  }
+
+  async function decryptBytes(field, input) {
+    var key = await getVaultKey();
+    if (!key) {
+      throw new Error("The journal is locked.");
+    }
+    var payload = input instanceof Uint8Array ? input : new Uint8Array(input);
+    if (payload.byteLength <= MEDIA_OVERHEAD) {
+      throw new Error("Unknown media ciphertext format.");
+    }
+    for (var i = 0; i < MEDIA_MAGIC.length; i += 1) {
+      if (payload[i] !== MEDIA_MAGIC[i]) {
+        throw new Error("Unknown media ciphertext format.");
+      }
+    }
+    var iv = payload.slice(MEDIA_MAGIC.length, MEDIA_MAGIC.length + 12);
+    var ciphertext = payload.slice(MEDIA_MAGIC.length + 12);
+    var plaintext = await cryptoApi().decrypt(
+      {
+        name: "AES-GCM",
+        iv: iv,
+        additionalData: encoder.encode(AAD + ":" + field),
+      },
+      key,
+      ciphertext,
+    );
+    return new Uint8Array(plaintext);
+  }
+
   var ALLOWED_TAGS = new Set([
     "p",
+    "div",
     "br",
     "strong",
     "em",
@@ -272,8 +327,20 @@
         continue;
       }
       var element = document.createElement(tag);
-      // Tiptap's allowlist has no attributes. Dropping every attribute also
-      // means no event handlers, hrefs or styles can survive a round trip.
+      // The only attributes that survive are numeric encrypted-media ids
+      // paired with one of the three media kinds. No src, style or handler
+      // from stored HTML is ever trusted.
+      if (tag === "div") {
+        var mediaId = child.getAttribute("data-media-id") || "";
+        var mediaKind = child.getAttribute("data-media-kind") || "";
+        if (
+          /^[1-9][0-9]{0,19}$/.test(mediaId) &&
+          /^(image|video|audio)$/.test(mediaKind)
+        ) {
+          element.setAttribute("data-media-id", mediaId);
+          element.setAttribute("data-media-kind", mediaKind);
+        }
+      }
       if (tag === "br" || tag === "hr") {
         fragment.appendChild(element);
         continue;
@@ -301,6 +368,39 @@
   function wordCount(input) {
     var text = plainText(input).trim();
     return text ? text.split(/\s+/).length : 0;
+  }
+
+  function mediaCounts(input) {
+    var container = document.createElement("div");
+    container.innerHTML = sanitizeHtml(input);
+    var counts = { image: 0, video: 0, audio: 0 };
+    container.querySelectorAll("[data-media-id]").forEach(function (element) {
+      var kind = element.getAttribute("data-media-kind");
+      if (counts[kind] !== undefined) {
+        counts[kind] += 1;
+      }
+    });
+    return counts;
+  }
+
+  function mediaSummary(input) {
+    var counts = mediaCounts(input);
+    var parts = [];
+    if (counts.image) {
+      parts.push(counts.image + (counts.image === 1 ? " photo" : " photos"));
+    }
+    if (counts.video) {
+      parts.push(counts.video + (counts.video === 1 ? " video" : " videos"));
+    }
+    if (counts.audio) {
+      parts.push(
+        counts.audio + (counts.audio === 1 ? " audio file" : " audio files"),
+      );
+    }
+    if (parts.length < 2) {
+      return parts[0] || "";
+    }
+    return parts.slice(0, -1).join(", ") + " and " + parts[parts.length - 1];
   }
 
   function escapeHtml(value) {
@@ -339,6 +439,16 @@
           output += "`" + inner + "`";
         } else if (tag === "br") {
           output += "\n";
+        } else if (tag === "div" && child.hasAttribute("data-media-id")) {
+          var kind = child.getAttribute("data-media-kind");
+          output +=
+            "[" +
+            (kind === "image"
+              ? "Photo"
+              : kind === "video"
+                ? "Video"
+                : "Audio") +
+            " attached]";
         } else {
           output += inner;
         }
@@ -363,6 +473,17 @@
         var tag = child.tagName.toLowerCase();
         if (tag === "p") {
           lines.push(prefix + inline(child));
+        } else if (tag === "div" && child.hasAttribute("data-media-id")) {
+          var mediaKind = child.getAttribute("data-media-kind");
+          lines.push(
+            "\n[" +
+              (mediaKind === "image"
+                ? "Photo"
+                : mediaKind === "video"
+                  ? "Video"
+                  : "Audio") +
+              " attached]",
+          );
         } else if (tag === "h2") {
           lines.push("\n## " + inline(child));
         } else if (tag === "h3") {
@@ -414,7 +535,7 @@
     window.dispatchEvent(new CustomEvent(name, { detail: detail || {} }));
   }
 
-  function resolvePending() {
+  function resolvePending(value) {
     var resolvers = pendingResolvers;
     pendingResolvers = [];
     resolvers.forEach(function (resolve) {
@@ -731,6 +852,14 @@
       return;
     }
 
+    // Escape (the dialog "cancel" event) must settle a media upload instead
+    // of leaving it waiting forever for an unlock that never happened.
+    ui.dialog.addEventListener("cancel", function () {
+      if (!storedRawKey()) {
+        resolvePending(false);
+      }
+    });
+
     if (ui.unlock) {
       ui.unlock.addEventListener("submit", async function (event) {
         event.preventDefault();
@@ -816,9 +945,14 @@
     unwrapRawKey: unwrapRawKey,
     encryptField: encryptField,
     decryptField: decryptField,
+    encryptBytes: encryptBytes,
+    decryptBytes: decryptBytes,
+    MEDIA_OVERHEAD: MEDIA_OVERHEAD,
     sanitizeHtml: sanitizeHtml,
     plainText: plainText,
     wordCount: wordCount,
+    mediaCounts: mediaCounts,
+    mediaSummary: mediaSummary,
     escapeHtml: escapeHtml,
     htmlToMarkdown: htmlToMarkdown,
     hasKey: hasKey,

@@ -14,7 +14,8 @@ use topcoat::{
         Body, BodyLimit,
         content::Json,
         error::{bad_request, internal_server_error, not_found, unauthorized},
-        request::{Bytes, raw_path_params},
+        raw_path_params,
+        request::Bytes,
         response::Response,
         route,
     },
@@ -281,10 +282,10 @@ impl MediaStore {
             }
             Backend::Local(dir) => {
                 let path = local_path(dir, key)?;
-                let metadata = tokio::fs::metadata(&path)
+                let info = tokio::fs::metadata(&path)
                     .await
                     .map_err(|error| format!("local media stat failed: {error}"))?;
-                Ok(metadata.len())
+                Ok(info.len())
             }
             Backend::Disabled => Err("media storage is not configured".to_owned()),
         }
@@ -646,7 +647,7 @@ pub(crate) async fn presign(
         .count()
         .exec(&mut db)
         .await?;
-    if pending >= MAX_PENDING_UPLOADS {
+    if pending >= MAX_PENDING_UPLOADS as u64 {
         return Err(bad_request("too many unfinished uploads; try again later").into());
     }
 
@@ -738,7 +739,7 @@ pub(crate) async fn download(cx: &Cx) -> Result<Response> {
         .download_url(media.id, &media.object_key)
         .map_err(|error| {
             eprintln!("media download URL failed: {error}");
-            internal_server_error()
+            internal_server_error(std::io::Error::other("media storage error"))
         })?;
     json_no_store(&DownloadResponse {
         url,
@@ -757,7 +758,7 @@ pub(crate) async fn delete_media(cx: &Cx) -> Result<http::StatusCode> {
     if media.ready {
         store.delete_object(&media.object_key).await.map_err(|error| {
             eprintln!("media object delete failed: {error}");
-            internal_server_error()
+            internal_server_error(std::io::Error::other("media storage error"))
         })?;
     }
     let mut db = db(cx);
@@ -788,7 +789,7 @@ pub(crate) async fn put_local_blob(cx: &Cx, bytes: Bytes) -> Result<http::Status
         .await
         .map_err(|error| {
             eprintln!("local media write failed: {error}");
-            internal_server_error()
+            internal_server_error(std::io::Error::other("media storage error"))
         })?;
     Ok(http::StatusCode::NO_CONTENT)
 }
@@ -812,7 +813,7 @@ pub(crate) async fn get_local_blob(cx: &Cx) -> Result<Response> {
         .await
         .map_err(|error| {
             eprintln!("local media read failed: {error}");
-            internal_server_error()
+            internal_server_error(std::io::Error::other("media storage error"))
         })?
     else {
         return Err(not_found().into());

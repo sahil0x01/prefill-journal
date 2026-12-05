@@ -610,7 +610,7 @@ async fn security(cx: &Cx, body: Body, next: Next<'_>) -> Result<Response> {
 
     if matches!(
         topcoat::router::request::method(cx),
-        http::Method::POST | http::Method::PUT | http::Method::PATCH | http::Method::DELETE
+        &http::Method::POST | &http::Method::PUT | &http::Method::PATCH | &http::Method::DELETE
     ) && !same_origin(cx)
     {
         return Err(topcoat::router::error::forbidden().into());

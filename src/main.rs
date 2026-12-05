@@ -1,5 +1,6 @@
 mod auth;
 mod journal;
+mod media;
 mod settings;
 mod ui;
 
@@ -219,6 +220,35 @@ pub(crate) struct Entry {
     created_at: i64,
 
     encrypted: bool,
+}
+
+#[derive(Debug, toasty::Model)]
+#[table = "media"]
+pub(crate) struct Media {
+    #[key]
+    #[auto]
+    id: u64,
+
+    #[index]
+    user_id: u64,
+
+    #[index]
+    entry_id: Option<u64>,
+
+    #[unique]
+    object_key: String,
+
+    kind: String,
+
+    mime: String,
+
+    name: String,
+
+    size_bytes: i64,
+
+    created_at: i64,
+
+    ready: bool,
 }
 
 #[derive(Debug, toasty::Model)]

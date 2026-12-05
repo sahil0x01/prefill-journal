@@ -141,7 +141,7 @@ fn required_id(id: Option<u64>) -> Result<u64> {
     id.ok_or_else(|| bad_request("missing entry id").into())
 }
 
-fn valid_ciphertext(value: &str, max_bytes: usize) -> bool {
+pub(crate) fn valid_ciphertext(value: &str, max_bytes: usize) -> bool {
     if value.len() > max_bytes {
         return false;
     }

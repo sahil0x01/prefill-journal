@@ -26,6 +26,7 @@ struct NewEntryForm {
     title: String,
     content: String,
     encrypted: Option<String>,
+    media_ids: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -34,6 +35,7 @@ struct EditEntryForm {
     title: String,
     content: String,
     encrypted: Option<String>,
+    media_ids: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -609,6 +611,7 @@ pub async fn create(cx: &Cx, Form(form): Form<NewEntryForm>) -> Result<SeeOther>
         return Ok(see_other("/journal/new?error=malformed"));
     }
 
+    let media_ids = crate::media::parse_media_ids(form.media_ids.as_deref());
     let mut db = db(cx);
     let entry = toasty::create!(Entry {
         user_id: user.id,
@@ -619,6 +622,7 @@ pub async fn create(cx: &Cx, Form(form): Form<NewEntryForm>) -> Result<SeeOther>
     })
     .exec(&mut db)
     .await?;
+    crate::media::attach_to_entry(cx, user.id, entry.id, &media_ids).await?;
 
     Ok(see_other(format!(
         "/journal/view?id={}&created=1",
@@ -682,6 +686,7 @@ pub async fn update(cx: &Cx, Form(form): Form<EditEntryForm>) -> Result<SeeOther
         )));
     }
 
+    let media_ids = crate::media::parse_media_ids(form.media_ids.as_deref());
     let mut entry = entry;
     let mut db = db(cx);
     toasty::update!(entry {
@@ -691,6 +696,7 @@ pub async fn update(cx: &Cx, Form(form): Form<EditEntryForm>) -> Result<SeeOther
     })
     .exec(&mut db)
     .await?;
+    crate::media::attach_to_entry(cx, user.id, entry.id, &media_ids).await?;
 
     Ok(see_other(format!("/journal/view?id={}&updated=1", form.id)))
 }
@@ -863,6 +869,7 @@ pub async fn delete_entry(cx: &Cx, Form(form): Form<DeleteEntryForm>) -> Result<
         return Ok(see_other("/journal"));
     };
 
+    crate::media::delete_for_entry(cx, user.id, entry.id).await?;
     let mut db = db(cx);
     entry.delete().exec(&mut db).await?;
     Ok(see_other("/journal?deleted=1"))

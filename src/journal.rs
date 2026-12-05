@@ -291,6 +291,8 @@ fn entry_editor<'a>(cx: &'a Cx, draft: EditorDraft<'_>) -> BoxView<'a> {
         String::new()
     };
     let editor_html = Unescaped::new_unchecked(plain_content.clone());
+    let media_enabled = crate::media::enabled(cx);
+    let media_max_mb = crate::media::max_mb(cx);
 
     view! {
         <header class="page-bar">
@@ -301,7 +303,7 @@ fn entry_editor<'a>(cx: &'a Cx, draft: EditorDraft<'_>) -> BoxView<'a> {
                 </div>
                 <div class="page-bar__actions">
                     <a class="btn btn--ghost btn--small" href=(back_href.clone())>"Cancel"</a>
-                    <button class="btn btn--primary" type="submit" form="entry-form">"Save entry"</button>
+                    <button class="btn btn--primary" type="submit" form="entry-form" data-entry-save="">"Save entry"</button>
                 </div>
             </div>
         </header>
@@ -345,6 +347,30 @@ fn entry_editor<'a>(cx: &'a Cx, draft: EditorDraft<'_>) -> BoxView<'a> {
                             <span class="toolbar-divider" aria-hidden="true"></span>
                             <button class="tool" type="button" data-editor-command="undo" title="Undo" aria-label="Undo">"U"</button>
                             <button class="tool" type="button" data-editor-command="redo" title="Redo" aria-label="Redo">"R"</button>
+                            <span class="toolbar-divider" aria-hidden="true"></span>
+                            <span class="toolbar-group" role="group" aria-label="Add media">
+                                <button class="tool tool--media" type="button" data-media-insert="image" title="Add photo" aria-label="Add photo" disabled=(!media_enabled).then_some("") aria-describedby=((!media_enabled).then_some("media-note"))>
+                                    (ui::icon("image"))
+                                </button>
+                                <button class="tool tool--media" type="button" data-media-insert="video" title="Add video" aria-label="Add video" disabled=(!media_enabled).then_some("") aria-describedby=((!media_enabled).then_some("media-note"))>
+                                    (ui::icon("video"))
+                                </button>
+                                <button class="tool tool--media" type="button" data-media-insert="audio" title="Add audio" aria-label="Add audio" disabled=(!media_enabled).then_some("") aria-describedby=((!media_enabled).then_some("media-note"))>
+                                    (ui::icon("audio"))
+                                </button>
+                            </span>
+                        </div>
+                        if !media_enabled {
+                            <p class="media-note" id="media-note" role="status">"Media uploads are off. This server has no media storage."</p>
+                        }
+                        <div class="media-upload" data-media-upload="" hidden="" aria-live="polite">
+                            <span class="media-shutter" aria-hidden="true"></span>
+                            <div class="media-upload__copy">
+                                <p class="media-upload__name" data-media-upload-name=""></p>
+                                <div class="media-upload__bar" data-media-upload-bar=""><span></span></div>
+                                <p class="media-upload__status mono" data-media-upload-status=""></p>
+                            </div>
+                            <button class="btn btn--small" type="button" data-media-cancel="">"Cancel"</button>
                         </div>
                         <div id="editor" class="editor-content prose" data-content=(plain_content) data-cipher-content=(cipher_content) data-placeholder="Start writing…">
                             if encrypted {
@@ -354,9 +380,17 @@ fn entry_editor<'a>(cx: &'a Cx, draft: EditorDraft<'_>) -> BoxView<'a> {
                             }
                         </div>
                         <input type="hidden" name="content" id="content-input" value="">
+                        <input type="hidden" name="media_ids" id="media-ids-input" value="">
+                        <input type="file" accept=(crate::media::accept_for("image")) data-media-input="image" hidden="">
+                        <input type="file" accept=(crate::media::accept_for("video")) data-media-input="video" hidden="">
+                        <input type="file" accept=(crate::media::accept_for("audio")) data-media-input="audio" hidden="">
                         <div class="editor-card__foot">
                             <span class="mono muted">"AES-256-GCM, encrypted in this browser"</span>
-                            <span class="mono muted">"Bold Ctrl+B, italic Ctrl+I"</span>
+                            if media_enabled {
+                                <span class="mono muted">(format!("Media is encrypted before upload. Up to {media_max_mb} MB per file."))</span>
+                            } else {
+                                <span class="mono muted">"Bold Ctrl+B, italic Ctrl+I"</span>
+                            }
                         </div>
                     </section>
                     <noscript>

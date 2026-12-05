@@ -235,10 +235,11 @@
       key,
       bytes,
     );
-    var payload = new Uint8Array(MEDIA_OVERHEAD + ciphertext.byteLength);
+    var header = MEDIA_MAGIC.length + 12;
+    var payload = new Uint8Array(header + ciphertext.byteLength);
     payload.set(MEDIA_MAGIC, 0);
     payload.set(iv, MEDIA_MAGIC.length);
-    payload.set(new Uint8Array(ciphertext), MEDIA_MAGIC.length + 12);
+    payload.set(new Uint8Array(ciphertext), header);
     return payload;
   }
 

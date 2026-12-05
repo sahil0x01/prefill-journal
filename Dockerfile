@@ -14,7 +14,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
 FROM debian:bookworm-slim
 COPY --from=builder /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 RUN useradd --create-home --uid 10001 app \
-    && mkdir -p /app/outbox \
+    && mkdir -p /app/outbox /app/media \
     && chown -R app:app /app
 WORKDIR /app
 COPY --from=builder /usr/local/bin/prefill-journal /usr/local/bin/prefill-journal

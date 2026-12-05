@@ -382,7 +382,7 @@ impl R2Config {
         let scope = format!("{short_date}/{}/s3/aws4_request", self.region);
         let credential = format!("{}/{}", self.access_key, scope);
 
-        let mut query = vec![
+        let mut query = [
             ("X-Amz-Algorithm".to_owned(), "AWS4-HMAC-SHA256".to_owned()),
             ("X-Amz-Credential".to_owned(), credential),
             ("X-Amz-Date".to_owned(), date.clone()),

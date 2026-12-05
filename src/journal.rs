@@ -292,6 +292,7 @@ fn entry_editor<'a>(cx: &'a Cx, draft: EditorDraft<'_>) -> BoxView<'a> {
     };
     let editor_html = Unescaped::new_unchecked(plain_content.clone());
     let media_enabled = crate::media::enabled(cx);
+    let media_disabled = !media_enabled;
     let media_max_mb = crate::media::max_mb(cx);
 
     view! {
@@ -349,13 +350,13 @@ fn entry_editor<'a>(cx: &'a Cx, draft: EditorDraft<'_>) -> BoxView<'a> {
                             <button class="tool" type="button" data-editor-command="redo" title="Redo" aria-label="Redo">"R"</button>
                             <span class="toolbar-divider" aria-hidden="true"></span>
                             <span class="toolbar-group" role="group" aria-label="Add media">
-                                <button class="tool tool--media" type="button" data-media-insert="image" title="Add photo" aria-label="Add photo" disabled=(!media_enabled).then_some("") aria-describedby=((!media_enabled).then_some("media-note"))>
+                                <button class="tool tool--media" type="button" data-media-insert="image" title="Add photo" aria-label="Add photo" disabled=(media_disabled.then_some("")) aria-describedby=(media_disabled.then_some("media-note"))>
                                     (ui::icon("image"))
                                 </button>
-                                <button class="tool tool--media" type="button" data-media-insert="video" title="Add video" aria-label="Add video" disabled=(!media_enabled).then_some("") aria-describedby=((!media_enabled).then_some("media-note"))>
+                                <button class="tool tool--media" type="button" data-media-insert="video" title="Add video" aria-label="Add video" disabled=(media_disabled.then_some("")) aria-describedby=(media_disabled.then_some("media-note"))>
                                     (ui::icon("video"))
                                 </button>
-                                <button class="tool tool--media" type="button" data-media-insert="audio" title="Add audio" aria-label="Add audio" disabled=(!media_enabled).then_some("") aria-describedby=((!media_enabled).then_some("media-note"))>
+                                <button class="tool tool--media" type="button" data-media-insert="audio" title="Add audio" aria-label="Add audio" disabled=(media_disabled.then_some("")) aria-describedby=(media_disabled.then_some("media-note"))>
                                     (ui::icon("audio"))
                                 </button>
                             </span>

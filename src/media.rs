@@ -147,8 +147,7 @@ impl MediaStore {
 
         if any_r2 {
             let access_key = access_key.expect("R2_ACCESS_KEY_ID is required with R2 storage");
-            let secret_key =
-                secret_key.expect("R2_SECRET_ACCESS_KEY is required with R2 storage");
+            let secret_key = secret_key.expect("R2_SECRET_ACCESS_KEY is required with R2 storage");
             let bucket = bucket.expect("R2_BUCKET is required with R2 storage");
             let endpoint = match endpoint {
                 Some(endpoint) => endpoint.trim_end_matches('/').to_owned(),
@@ -186,7 +185,10 @@ impl MediaStore {
             .map(PathBuf::from)
             .unwrap_or_else(|| PathBuf::from("media"));
         if let Err(error) = std::fs::create_dir_all(&dir) {
-            panic!("could not create media directory {}: {error}", dir.display());
+            panic!(
+                "could not create media directory {}: {error}",
+                dir.display()
+            );
         }
         Self {
             backend: Backend::Local(dir),
@@ -237,17 +239,16 @@ impl MediaStore {
             Backend::Local(_) => Ok(UploadTarget {
                 url: format!("/api/media/{id}/blob"),
                 method: "PUT",
-                headers: vec![("Content-Type".to_owned(), "application/octet-stream".to_owned())],
+                headers: vec![(
+                    "Content-Type".to_owned(),
+                    "application/octet-stream".to_owned(),
+                )],
             }),
             Backend::Disabled => Err("media storage is not configured".to_owned()),
         }
     }
 
-    pub(crate) fn download_url(
-        &self,
-        id: u64,
-        key: &str,
-    ) -> std::result::Result<String, String> {
+    pub(crate) fn download_url(&self, id: u64, key: &str) -> std::result::Result<String, String> {
         match &self.backend {
             Backend::R2(config) => config.presign("GET", key, DOWNLOAD_SECONDS),
             Backend::Local(_) => Ok(format!("/api/media/{id}/blob")),
@@ -255,10 +256,7 @@ impl MediaStore {
         }
     }
 
-    pub(crate) async fn verify_object(
-        &self,
-        key: &str,
-    ) -> std::result::Result<u64, String> {
+    pub(crate) async fn verify_object(&self, key: &str) -> std::result::Result<u64, String> {
         match &self.backend {
             Backend::R2(config) => {
                 let url = config.presign("HEAD", key, VERIFY_SECONDS)?;
@@ -295,12 +293,10 @@ impl MediaStore {
         match &self.backend {
             Backend::R2(config) => {
                 let url = config.presign("DELETE", key, DELETE_SECONDS)?;
-                tokio::task::spawn_blocking(move || {
-                    match http_agent().delete(&url).call() {
-                        Ok(_) => Ok(()),
-                        Err(ureq::Error::StatusCode(404)) => Ok(()),
-                        Err(error) => Err(format!("R2 DELETE failed: {error}")),
-                    }
+                tokio::task::spawn_blocking(move || match http_agent().delete(&url).call() {
+                    Ok(_) => Ok(()),
+                    Err(ureq::Error::StatusCode(404)) => Ok(()),
+                    Err(error) => Err(format!("R2 DELETE failed: {error}")),
                 })
                 .await
                 .map_err(|error| format!("R2 DELETE task failed: {error}"))?
@@ -363,11 +359,7 @@ impl R2Config {
         key: &str,
         expires: u64,
     ) -> std::result::Result<String, String> {
-        let path = format!(
-            "/{}/{}",
-            encode_segment(&self.bucket),
-            encode_key(key)
-        );
+        let path = format!("/{}/{}", encode_segment(&self.bucket), encode_key(key));
         self.presign_at(method, &path, expires, OffsetDateTime::now_utc())
     }
 
@@ -380,8 +372,7 @@ impl R2Config {
     ) -> std::result::Result<String, String> {
         let endpoint =
             Url::parse(&self.endpoint).map_err(|error| format!("invalid R2 endpoint: {error}"))?;
-        let host = authority_host(&endpoint)
-            .ok_or_else(|| "R2 endpoint has no host".to_owned())?;
+        let host = authority_host(&endpoint).ok_or_else(|| "R2 endpoint has no host".to_owned())?;
         let date = at
             .format(AMZ_DATE)
             .map_err(|error| format!("could not format signing date: {error}"))?;
@@ -392,10 +383,7 @@ impl R2Config {
         let credential = format!("{}/{}", self.access_key, scope);
 
         let mut query = vec![
-            (
-                "X-Amz-Algorithm".to_owned(),
-                "AWS4-HMAC-SHA256".to_owned(),
-            ),
+            ("X-Amz-Algorithm".to_owned(), "AWS4-HMAC-SHA256".to_owned()),
             ("X-Amz-Credential".to_owned(), credential),
             ("X-Amz-Date".to_owned(), date.clone()),
             ("X-Amz-Expires".to_owned(), expires.to_string()),
@@ -404,15 +392,12 @@ impl R2Config {
         query.sort_by(|left, right| left.0.cmp(&right.0));
         let canonical_query = query
             .iter()
-            .map(|(name, value)| {
-                format!("{}={}", encode_segment(name), encode_segment(value))
-            })
+            .map(|(name, value)| format!("{}={}", encode_segment(name), encode_segment(value)))
             .collect::<Vec<_>>()
             .join("&");
 
-        let canonical_request = format!(
-            "{method}\n{path}\n{canonical_query}\nhost:{host}\n\nhost\nUNSIGNED-PAYLOAD"
-        );
+        let canonical_request =
+            format!("{method}\n{path}\n{canonical_query}\nhost:{host}\n\nhost\nUNSIGNED-PAYLOAD");
         let hashed_request = crate::hex_encode(&Sha256::digest(canonical_request.as_bytes()));
         let string_to_sign = format!("AWS4-HMAC-SHA256\n{date}\n{scope}\n{hashed_request}");
         let signature = crate::hex_encode(&signing_key(
@@ -450,7 +435,10 @@ fn encode_segment(value: &str) -> String {
 }
 
 fn encode_key(key: &str) -> String {
-    key.split('/').map(encode_segment).collect::<Vec<_>>().join("/")
+    key.split('/')
+        .map(encode_segment)
+        .collect::<Vec<_>>()
+        .join("/")
 }
 
 fn authority_host(url: &Url) -> Option<String> {
@@ -466,9 +454,8 @@ fn authority_host(url: &Url) -> Option<String> {
 }
 
 fn validate_endpoint(endpoint: &str) {
-    let url = Url::parse(endpoint).unwrap_or_else(|error| {
-        panic!("R2_ENDPOINT must be an absolute URL: {error}")
-    });
+    let url = Url::parse(endpoint)
+        .unwrap_or_else(|error| panic!("R2_ENDPOINT must be an absolute URL: {error}"));
     if url.scheme() != "https" && !is_loopback_url(endpoint) {
         panic!("R2_ENDPOINT must use https unless it points at localhost");
     }
@@ -532,9 +519,13 @@ pub(crate) fn kind_for_mime(mime: &str) -> Option<&'static str> {
 
 pub(crate) fn accept_for(kind: &str) -> &'static str {
     match kind {
-        "image" => ".jpg,.jpeg,.png,.gif,.webp,.avif,image/jpeg,image/png,image/gif,image/webp,image/avif",
+        "image" => {
+            ".jpg,.jpeg,.png,.gif,.webp,.avif,image/jpeg,image/png,image/gif,image/webp,image/avif"
+        }
         "video" => ".mp4,.webm,.ogv,video/mp4,video/webm,video/ogg",
-        _ => ".mp3,.m4a,.wav,.ogg,.oga,.weba,audio/mpeg,audio/mp4,audio/wav,audio/x-wav,audio/ogg,audio/webm",
+        _ => {
+            ".mp3,.m4a,.wav,.ogg,.oga,.weba,audio/mpeg,audio/mp4,audio/wav,audio/x-wav,audio/ogg,audio/webm"
+        }
     }
 }
 
@@ -562,9 +553,7 @@ fn media_id(cx: &Cx) -> Result<u64> {
 }
 
 async fn signed_in(cx: &Cx) -> Result<User> {
-    current_user(cx)
-        .await?
-        .ok_or_else(|| unauthorized().into())
+    current_user(cx).await?.ok_or_else(|| unauthorized().into())
 }
 
 async fn owned_media(cx: &Cx, user_id: u64, id: u64) -> Result<Option<Media>> {
@@ -601,20 +590,13 @@ fn json_no_store<T: Serialize>(value: &T) -> Result<Response> {
 }
 
 #[route(POST "/api/media/presign")]
-pub(crate) async fn presign(
-    cx: &Cx,
-    Json(body): Json<PresignRequest>,
-) -> Result<Response> {
+pub(crate) async fn presign(cx: &Cx, Json(body): Json<PresignRequest>) -> Result<Response> {
     let user = signed_in(cx).await?;
     let store = store(cx);
     if !store.enabled() {
         return Err(bad_request("media storage is not configured on this server").into());
     }
-    if !context::<RateLimiter>(cx).allow(
-        &format!("media-presign:user:{}", user.id),
-        120,
-        60 * 60,
-    ) {
+    if !context::<RateLimiter>(cx).allow(&format!("media-presign:user:{}", user.id), 120, 60 * 60) {
         return Err(bad_request("too many media uploads; try again later").into());
     }
 
@@ -666,10 +648,12 @@ pub(crate) async fn presign(
     .exec(&mut db)
     .await?;
 
-    let upload = store.upload_target(media.id, &media.object_key).map_err(|error| {
-        eprintln!("media presign failed: {error}");
-        bad_request("the media upload could not be prepared")
-    })?;
+    let upload = store
+        .upload_target(media.id, &media.object_key)
+        .map_err(|error| {
+            eprintln!("media presign failed: {error}");
+            bad_request("the media upload could not be prepared")
+        })?;
     json_no_store(&PresignResponse {
         id: media.id,
         upload,
@@ -677,10 +661,7 @@ pub(crate) async fn presign(
 }
 
 #[route(POST "/api/media/{media_id}/complete")]
-pub(crate) async fn complete(
-    cx: &Cx,
-    Json(body): Json<CompleteRequest>,
-) -> Result<Response> {
+pub(crate) async fn complete(cx: &Cx, Json(body): Json<CompleteRequest>) -> Result<Response> {
     let user = signed_in(cx).await?;
     let id = media_id(cx)?;
     let Some(mut media) = owned_media(cx, user.id, id).await? else {
@@ -693,10 +674,13 @@ pub(crate) async fn complete(
         return Err(bad_request("this media is already attached").into());
     }
     let store = store(cx);
-    let actual = store.verify_object(&media.object_key).await.map_err(|error| {
-        eprintln!("media verify failed: {error}");
-        bad_request("the media upload could not be verified")
-    })?;
+    let actual = store
+        .verify_object(&media.object_key)
+        .await
+        .map_err(|error| {
+            eprintln!("media verify failed: {error}");
+            bad_request("the media upload could not be verified")
+        })?;
     let limit = store.max_bytes() + MEDIA_CONTAINER_OVERHEAD + 4_096;
     if body.bytes == 0 || body.bytes > limit || actual != body.bytes {
         return Err(bad_request("the uploaded media size did not match").into());
@@ -704,11 +688,7 @@ pub(crate) async fn complete(
 
     media.ready = true;
     let mut db = db(cx);
-    toasty::update!(media {
-        ready: true
-    })
-    .exec(&mut db)
-    .await?;
+    toasty::update!(media { ready: true }).exec(&mut db).await?;
     json_no_store(&meta(&media))
 }
 
@@ -756,10 +736,13 @@ pub(crate) async fn delete_media(cx: &Cx) -> Result<http::StatusCode> {
     };
     let store = store(cx);
     if media.ready {
-        store.delete_object(&media.object_key).await.map_err(|error| {
-            eprintln!("media object delete failed: {error}");
-            internal_server_error(std::io::Error::other("media storage error"))
-        })?;
+        store
+            .delete_object(&media.object_key)
+            .await
+            .map_err(|error| {
+                eprintln!("media object delete failed: {error}");
+                internal_server_error(std::io::Error::other("media storage error"))
+            })?;
     }
     let mut db = db(cx);
     media.delete().exec(&mut db).await?;
@@ -808,13 +791,10 @@ pub(crate) async fn get_local_blob(cx: &Cx) -> Result<Response> {
     if !store.is_local() {
         return Err(not_found().into());
     }
-    let Some(bytes) = store
-        .read_local(&media.object_key)
-        .await
-        .map_err(|error| {
-            eprintln!("local media read failed: {error}");
-            internal_server_error(std::io::Error::other("media storage error"))
-        })?
+    let Some(bytes) = store.read_local(&media.object_key).await.map_err(|error| {
+        eprintln!("local media read failed: {error}");
+        internal_server_error(std::io::Error::other("media storage error"))
+    })?
     else {
         return Err(not_found().into());
     };
@@ -823,9 +803,10 @@ pub(crate) async fn get_local_blob(cx: &Cx) -> Result<Response> {
         CONTENT_TYPE,
         http::HeaderValue::from_static("application/octet-stream"),
     );
-    response
-        .headers_mut()
-        .insert(CACHE_CONTROL, http::HeaderValue::from_static("private, no-store"));
+    response.headers_mut().insert(
+        CACHE_CONTROL,
+        http::HeaderValue::from_static("private, no-store"),
+    );
     Ok(response)
 }
 
@@ -906,9 +887,7 @@ pub(crate) async fn delete_for_user(cx: &Cx, user_id: u64) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        MediaStore, R2Config, accept_for, kind_for_mime, local_path, parse_media_ids,
-    };
+    use super::{MediaStore, R2Config, accept_for, kind_for_mime, local_path, parse_media_ids};
     use time::OffsetDateTime;
 
     #[test]
@@ -921,17 +900,19 @@ mod tests {
             region: "us-east-1".to_owned(),
         };
         let at = OffsetDateTime::from_unix_timestamp(1_369_353_600).unwrap();
-        let url = config
-            .presign_at("GET", "/test.txt", 86_400, at)
-            .unwrap();
+        let url = config.presign_at("GET", "/test.txt", 86_400, at).unwrap();
         assert!(
             url.contains(
                 "X-Amz-Signature=aeeed9bbccd4d02ee5c0109b86d86835f995330da4c265957d157751f604d404"
             ),
             "{url}"
         );
-        assert!(url.contains("X-Amz-Credential=AKIAIOSFODNN7EXAMPLE%2F20130524%2Fus-east-1%2Fs3%2Faws4_request"));
-        assert!(url.ends_with("&X-Amz-Signature=aeeed9bbccd4d02ee5c0109b86d86835f995330da4c265957d157751f604d404"));
+        assert!(url.contains(
+            "X-Amz-Credential=AKIAIOSFODNN7EXAMPLE%2F20130524%2Fus-east-1%2Fs3%2Faws4_request"
+        ));
+        assert!(url.ends_with(
+            "&X-Amz-Signature=aeeed9bbccd4d02ee5c0109b86d86835f995330da4c265957d157751f604d404"
+        ));
     }
 
     #[test]
@@ -948,7 +929,10 @@ mod tests {
 
     #[test]
     fn media_ids_are_parsed_and_deduped() {
-        assert_eq!(parse_media_ids(Some("3, 1,3, 2, bad, 0, 4")), vec![3, 1, 2, 4]);
+        assert_eq!(
+            parse_media_ids(Some("3, 1,3, 2, bad, 0, 4")),
+            vec![3, 1, 2, 4]
+        );
         assert!(parse_media_ids(None).is_empty());
     }
 

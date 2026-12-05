@@ -533,9 +533,7 @@ pub fn icon(name: &str) -> Unescaped<String> {
         "image" => {
             r#"<rect x="3" y="4" width="18" height="16"/><circle cx="8" cy="9" r="1.5"/><path d="m4 18 5-5 4 4 2-2 5 5"/>"#
         }
-        "video" => {
-            r#"<rect x="3" y="5" width="13" height="14"/><path d="m16 10 5-3v10l-5-3"/>"#
-        }
+        "video" => r#"<rect x="3" y="5" width="13" height="14"/><path d="m16 10 5-3v10l-5-3"/>"#,
         "audio" => r#"<path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2"/>"#,
         _ => "",
     };

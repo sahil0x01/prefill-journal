@@ -2185,7 +2185,9 @@ version = "0.1.0"
 dependencies = [
  "ammonia",
  "argon2",
+ "hmac 0.12.1",
  "http",
+ "percent-encoding",
  "rand 0.8.8",
  "serde",
  "serde_json",
@@ -2194,6 +2196,8 @@ dependencies = [
  "toasty",
  "tokio",
  "topcoat",
+ "ureq",
+ "url",
  "uuid",
 ]
 

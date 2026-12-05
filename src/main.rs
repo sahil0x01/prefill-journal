@@ -1,5 +1,6 @@
 mod auth;
 mod journal;
+mod media;
 mod settings;
 mod ui;
 
@@ -27,7 +28,7 @@ use topcoat::{
 
 /// Bump when any file in `assets/` changes. Asset URLs are content-versioned
 /// and served with a long immutable cache lifetime.
-pub const ASSET_VERSION: &str = "9";
+pub const ASSET_VERSION: &str = "12";
 
 pub fn app_url() -> String {
     std::env::var("APP_URL").unwrap_or_else(|_| "http://127.0.0.1:3000".to_string())
@@ -65,6 +66,8 @@ async fn main() {
     sweep_expired_sessions(&db).await;
 
     let mailer = build_mailer();
+    let media_store = media::MediaStore::from_env();
+    eprintln!("media storage: {}", media_store.label());
 
     topcoat::start(
         module_router!()
@@ -76,6 +79,7 @@ async fn main() {
                 AppCookieTokenStore::new(secure_cookies()),
             ))
             .with(mailer)
+            .with(media_store)
             .build(),
     )
     .await
@@ -219,6 +223,35 @@ pub(crate) struct Entry {
     created_at: i64,
 
     encrypted: bool,
+}
+
+#[derive(Debug, toasty::Model)]
+#[table = "media"]
+pub(crate) struct Media {
+    #[key]
+    #[auto]
+    id: u64,
+
+    #[index]
+    user_id: u64,
+
+    #[index]
+    entry_id: Option<u64>,
+
+    #[unique]
+    object_key: String,
+
+    kind: String,
+
+    mime: String,
+
+    name: String,
+
+    size_bytes: i64,
+
+    created_at: i64,
+
+    ready: bool,
 }
 
 #[derive(Debug, toasty::Model)]
@@ -543,12 +576,9 @@ pub(crate) async fn current_user(cx: &Cx) -> Result<Option<User>> {
     }
 }
 
-const CONTENT_SECURITY_POLICY: &str = "default-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; img-src 'self' data:; font-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'";
+const APP_CSS_HREF: &str = "/assets/app.css?v=12";
 
-const APP_CSS_HREF: &str = "/assets/app.css?v=9";
-
-const SECURITY_HEADERS: [(&str, &str); 7] = [
-    ("content-security-policy", CONTENT_SECURITY_POLICY),
+const SECURITY_HEADERS: [(&str, &str); 6] = [
     ("cross-origin-opener-policy", "same-origin"),
     ("cross-origin-resource-policy", "same-origin"),
     (
@@ -573,12 +603,33 @@ async fn security(cx: &Cx, body: Body, next: Next<'_>) -> Result<Response> {
             HeaderValue::from_static(value),
         );
     }
+    headers.append(
+        HeaderName::from_static("content-security-policy"),
+        HeaderValue::from_str(&content_security_policy(cx)).expect("CSP is valid ASCII"),
+    );
 
-    if topcoat::router::request::method(cx) == http::Method::POST && !same_origin(cx) {
+    if matches!(
+        topcoat::router::request::method(cx),
+        &http::Method::POST | &http::Method::PUT | &http::Method::PATCH | &http::Method::DELETE
+    ) && !same_origin(cx)
+    {
         return Err(topcoat::router::error::forbidden().into());
     }
 
     next.run(cx, body).await
+}
+
+fn content_security_policy(cx: &Cx) -> String {
+    let mut connect = "'self'".to_owned();
+    if let Some(origin) = media::store(cx).connect_origin() {
+        connect.push(' ');
+        connect.push_str(&origin);
+    }
+    format!(
+        "default-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; \
+         img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self'; \
+         style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src {connect}"
+    )
 }
 
 fn origin_authority(url: &str) -> Option<&str> {
@@ -708,11 +759,12 @@ async fn root(cx: &Cx, slot: Slot<'_>) -> Result<impl View> {
                 <script src=(format!("/assets/vault.js?v={ASSET_VERSION}")) defer=""></script>
                 <script src=(format!("/assets/auth.js?v={ASSET_VERSION}")) defer=""></script>
                 if app_shell {
+                    <script src=(format!("/assets/media.js?v={ASSET_VERSION}")) defer=""></script>
                     <script src=(format!("/assets/journal.js?v={ASSET_VERSION}")) defer=""></script>
                     <script src=(format!("/assets/settings.js?v={ASSET_VERSION}")) defer=""></script>
                 }
             </head>
-            <body data-signed-in=(if app_shell { "true" } else { "false" })>
+            <body data-signed-in=(if app_shell { "true" } else { "false" }) data-media-enabled=(if media::enabled(cx) { "true" } else { "false" }) data-media-max=(media::max_bytes(cx).to_string())>
                 <a class="skip-link" href="#main">"Skip to content"</a>
                 if app_shell {
                     <div class="app-shell">
@@ -1077,6 +1129,15 @@ pub async fn vault_js(cx: &Cx) -> Result<Response> {
     let _ = cx;
     Ok(asset_response(
         include_bytes!("../assets/vault.js"),
+        "text/javascript; charset=utf-8",
+    ))
+}
+
+#[route(GET "/assets/media.js")]
+pub async fn media_js(cx: &Cx) -> Result<Response> {
+    let _ = cx;
+    Ok(asset_response(
+        include_bytes!("../assets/media.js"),
         "text/javascript; charset=utf-8",
     ))
 }

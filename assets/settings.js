@@ -130,7 +130,9 @@
           crypto().escapeHtml(entryDate(entry.created_at)) +
           "</p>" +
           '<div class="content">' +
-          crypto().sanitizeHtml(entry.content) +
+          (window.PrefillMedia
+            ? window.PrefillMedia.exportHtml(entry.content)
+            : crypto().sanitizeHtml(entry.content)) +
           "</div>" +
           "</article>"
         );
@@ -167,6 +169,9 @@
             created_at: new Date(entry.created_at * 1000).toISOString(),
             content_html: entry.content,
             content_text: crypto().plainText(entry.content),
+            media: window.PrefillMedia
+              ? window.PrefillMedia.list(entry.content)
+              : [],
             encrypted: entry.encrypted,
           };
         }),

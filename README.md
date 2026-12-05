@@ -7,7 +7,8 @@ An open source, AGPL-3.0 journaling web app built with Rust, Topcoat and Tiptap.
 - Email/password registration, email verification, login/logout and resend verification
 - Forgot/reset password by email
 - Real end-to-end encryption: a browser-generated key is wrapped by a separate vault passphrase, and the server stores ciphertext only
-- Rich-text entries in a bundled Tiptap editor, with a settings modal for theme, typeface, text size and time zone
+- Rich-text entries in a bundled Tiptap editor, with encrypted image, video and audio attachments stored in Cloudflare R2
+- A settings modal for theme, typeface, text size and time zone
 - Last 7 days, current week and full-archive feeds, with pagination, a month rail and client-side search over decrypted entries
 - Create, view, edit and delete entries with per-account ownership checks
 - Markdown, HTML, JSON and PDF exports generated in the browser
@@ -24,6 +25,45 @@ password and is never sent to the server. If you lose it, the encrypted entries
 cannot be recovered: there is no escrow, reset or recovery code. As with any
 web-delivered encryption, the browser code is served by the operator, so E2EE
 does not protect against a malicious server; self-host the build you trust.
+
+Media files are encrypted in the browser with the same vault key before they
+are uploaded. The server stores ciphertext in R2 plus small metadata rows
+(kind, MIME type, size, upload time and the encrypted filename). It never
+receives the file plaintext, the filename plaintext or the vault key. Downloads
+use short-lived presigned URLs issued only after an ownership check. Losing the
+vault passphrase also makes encrypted media unrecoverable.
+
+## Media storage
+
+Cloudflare R2 is the production media store. Create a private bucket and an R2
+API token with object read/write access for it, then set `R2_ACCOUNT_ID`,
+`R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` and `R2_BUCKET`. The bucket needs a
+CORS policy for the journal origin; this is the policy shape:
+
+```json
+[
+  {
+    "AllowedOrigins": ["https://journal.example"],
+    "AllowedMethods": ["GET", "HEAD", "PUT"],
+    "AllowedHeaders": ["Content-Type"],
+    "ExposeHeaders": ["ETag"],
+    "MaxAgeSeconds": 3600
+  }
+]
+```
+
+The browser uploads encrypted bytes straight to R2 with a presigned PUT (10
+minutes, one unguessable object key) and downloads with a presigned GET (5
+minutes). R2 credentials stay in the server process. `R2_ENDPOINT` can point at
+another S3-compatible endpoint; it must be `https` unless it is localhost. Use
+`R2_REGION=auto` for Cloudflare.
+
+On loopback-only deployments, or when `MEDIA_LOCAL_DIR` is set explicitly,
+encrypted files are kept on disk instead (the Compose stack mounts `media`).
+Production deployments that are not on localhost must configure R2 or media
+uploads stay disabled. `MEDIA_MAX_MB` sets the per-file limit (default 50,
+maximum 200). The exports include readable placeholders for media; they do not
+embed the decrypted files.
 
 ## Run locally (SQLite)
 
@@ -49,7 +89,9 @@ docker compose up -d --wait
 
 Open <http://localhost:3001>. The app listens on port 3000 inside its container
 and is published on 3001; Postgres is only reachable inside the Compose network.
-Data lives in the `pgdata` named volume and email in the `outbox` volume.
+Data lives in the `pgdata` named volume, email in the `outbox` volume and
+local-development media in the `media` volume. Set the `R2_*` values in `.env`
+to store media in Cloudflare R2 instead.
 
 ```sh
 docker compose logs -f app
@@ -72,6 +114,14 @@ docker compose down -v       # stop and delete data
 | `SMTP_HOST` | `smtp.resend.com` | SMTP host when `RESEND_API_KEY` is set |
 | `SMTP_PORT` | `587` | SMTP port |
 | `SMTP_USERNAME` | `resend` | SMTP username |
+| `R2_ACCOUNT_ID` | unset | Cloudflare account id; derives the R2 endpoint |
+| `R2_ACCESS_KEY_ID` | unset | R2 API token access key id |
+| `R2_SECRET_ACCESS_KEY` | unset | R2 API token secret |
+| `R2_BUCKET` | unset | Private R2 bucket for encrypted media |
+| `R2_ENDPOINT` | derived | Optional S3-compatible endpoint override |
+| `R2_REGION` | `auto` | R2 signing region |
+| `MEDIA_MAX_MB` | `50` | Per-file media limit, 1–200 MB |
+| `MEDIA_LOCAL_DIR` | `media` on loopback | Local encrypted-media directory; unset disables local storage off loopback |
 | `HOST` | `127.0.0.1` | Address Topcoat binds to |
 | `PORT` | `3000` | Port Topcoat binds to |
 

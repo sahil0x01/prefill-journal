@@ -448,9 +448,117 @@
     element.innerHTML = "";
     element.removeAttribute("data-encrypted-placeholder");
 
+    var mediaNode = null;
+    if (window.Tiptap.Node) {
+      mediaNode = window.Tiptap.Node.create({
+        name: "prefillMedia",
+        group: "block",
+        atom: true,
+        selectable: true,
+        addAttributes: function () {
+          return {
+            id: {
+              default: null,
+              parseHTML: function (node) {
+                return node.getAttribute("data-media-id");
+              },
+              renderHTML: function (attributes) {
+                return attributes.id
+                  ? { "data-media-id": String(attributes.id) }
+                  : {};
+              },
+            },
+            kind: {
+              default: "image",
+              parseHTML: function (node) {
+                return node.getAttribute("data-media-kind") || "image";
+              },
+              renderHTML: function (attributes) {
+                return {
+                  "data-media-kind":
+                    attributes.kind === "video" || attributes.kind === "audio"
+                      ? attributes.kind
+                      : "image",
+                };
+              },
+            },
+          };
+        },
+        parseHTML: function () {
+          return [
+            {
+              tag: "div[data-media-id]",
+              getAttrs: function (node) {
+                var id = node.getAttribute("data-media-id") || "";
+                var kind = node.getAttribute("data-media-kind") || "";
+                if (
+                  !/^[1-9][0-9]{0,19}$/.test(id) ||
+                  !/^(image|video|audio)$/.test(kind)
+                ) {
+                  return false;
+                }
+                return { id: id, kind: kind };
+              },
+            },
+          ];
+        },
+        renderHTML: function (properties) {
+          return [
+            "div",
+            {
+              "data-media-id": String(properties.node.attrs.id),
+              "data-media-kind": properties.node.attrs.kind || "image",
+            },
+          ];
+        },
+        addNodeView: function () {
+          return function (properties) {
+            var dom = document.createElement("div");
+            dom.className = "media-node";
+            dom.setAttribute("contenteditable", "false");
+            var view = window.PrefillMedia.attach(
+              dom,
+              properties.node.attrs.id,
+              properties.node.attrs.kind,
+              {
+                editable: true,
+                onRemove: function () {
+                  var position =
+                    typeof properties.getPos === "function"
+                      ? properties.getPos()
+                      : null;
+                  if (typeof position === "number") {
+                    properties.editor
+                      .chain()
+                      .focus()
+                      .deleteRange({
+                        from: position,
+                        to: position + properties.node.nodeSize,
+                      })
+                      .run();
+                  }
+                },
+              },
+            );
+            return {
+              dom: dom,
+              destroy: function () {
+                view.destroy();
+              },
+            };
+          };
+        },
+      });
+    }
+
+    var extensions = [window.Tiptap.StarterKit];
+    if (mediaNode) {
+      extensions.push(mediaNode);
+    }
+
     var editor = new window.Tiptap.Editor({
       element: element,
-      extensions: [window.Tiptap.StarterKit],
+      extensions: extensions,
       content: initialContent,
       editorProps: {
         attributes: {
@@ -500,7 +608,187 @@
       });
     }
 
+    var mediaUpload = null;
+    var mediaTimer = 0;
+    var uploadPanel = form.querySelector("[data-media-upload]");
+    var uploadName = form.querySelector("[data-media-upload-name]");
+    var uploadStatus = form.querySelector("[data-media-upload-status]");
+    var uploadBar = form.querySelector("[data-media-upload-bar] span");
+    var uploadCancel = form.querySelector("[data-media-cancel]");
+    var saveButton = document.querySelector("[data-entry-save]");
     var submitting = false;
+
+    function syncSaveButton() {
+      if (!saveButton) {
+        return;
+      }
+      saveButton.disabled = submitting || mediaUpload !== null;
+    }
+
+    function setUploadPanel(state, name, status, fraction) {
+      if (!uploadPanel) {
+        return;
+      }
+      uploadPanel.hidden = false;
+      uploadPanel.dataset.state = state;
+      if (uploadName) {
+        uploadName.textContent = name;
+      }
+      if (uploadStatus) {
+        uploadStatus.textContent = status;
+      }
+      if (uploadBar) {
+        uploadBar.style.width = Math.max(0, Math.min(100, fraction || 0)) + "%";
+      }
+      if (uploadCancel) {
+        uploadCancel.textContent = state === "error" ? "Dismiss" : "Cancel";
+      }
+    }
+
+    function hideUploadPanel() {
+      window.clearTimeout(mediaTimer);
+      if (uploadPanel) {
+        uploadPanel.hidden = true;
+        uploadPanel.dataset.state = "";
+      }
+    }
+
+    function syncMediaIds() {
+      var input = document.querySelector("#media-ids-input");
+      if (!input) {
+        return;
+      }
+      var ids = [];
+      (function collect(node) {
+        if (!node) {
+          return;
+        }
+        if (node.type === "prefillMedia" && node.attrs && node.attrs.id) {
+          ids.push(node.attrs.id);
+        }
+        (node.content || []).forEach(collect);
+      })(editor.getJSON());
+      input.value = ids.join(",");
+    }
+
+    function insertMedia(meta) {
+      editor
+        .chain()
+        .focus()
+        .insertContentAt(editor.state.selection.to, {
+          type: "prefillMedia",
+          attrs: { id: meta.id, kind: meta.kind },
+        })
+        .run();
+      syncMediaIds();
+    }
+
+    editor.on("update", syncMediaIds);
+
+    async function startMediaUpload(file, kind) {
+      if (mediaUpload) {
+        showError("Finish or cancel the current media upload first.");
+        return;
+      }
+      if (!window.PrefillMedia || !window.PrefillMedia.enabled()) {
+        showError("Media uploads are off. This server has no media storage.");
+        return;
+      }
+      clearError();
+      hideUploadPanel();
+      var controller = new AbortController();
+      mediaUpload = { controller: controller, name: file.name };
+      setUploadPanel("uploading", file.name, "Encrypting…", 4);
+      syncSaveButton();
+
+      try {
+        var meta = await window.PrefillMedia.upload(file, kind, {
+          signal: controller.signal,
+          onProgress: function (progress) {
+            if (!mediaUpload) {
+              return;
+            }
+            if (progress.phase === "encrypting") {
+              setUploadPanel("uploading", file.name, "Encrypting…", 4);
+            } else if (progress.phase === "uploading") {
+              setUploadPanel(
+                "uploading",
+                file.name,
+                "Uploading " + Math.round(progress.fraction * 100) + "%",
+                progress.fraction * 100,
+              );
+            }
+          },
+        });
+        mediaUpload = null;
+        insertMedia(meta);
+        setUploadPanel(
+          "done",
+          file.name,
+          window.PrefillMedia.label(meta.kind) + " added. Encrypted and stored.",
+          100,
+        );
+        if (uploadCancel) {
+          uploadCancel.textContent = "Done";
+        }
+        syncSaveButton();
+        mediaTimer = window.setTimeout(hideUploadPanel, 2600);
+      } catch (error) {
+        mediaUpload = null;
+        syncSaveButton();
+        if (error && error.name === "AbortError") {
+          hideUploadPanel();
+          return;
+        }
+        var message =
+          (error && error.message) ||
+          "Upload did not finish. Check your connection and try again.";
+        setUploadPanel("error", file.name, message, 100);
+      }
+    }
+
+    form.querySelectorAll("[data-media-input]").forEach(function (input) {
+      input.addEventListener("change", function () {
+        var file = input.files && input.files[0];
+        input.value = "";
+        if (file) {
+          startMediaUpload(file, input.dataset.mediaInput);
+        }
+      });
+    });
+
+    form.querySelectorAll("[data-media-insert]").forEach(function (button) {
+      button.addEventListener("mousedown", function (event) {
+        event.preventDefault();
+      });
+      button.addEventListener("click", function () {
+        if (button.disabled) {
+          return;
+        }
+        if (mediaUpload) {
+          showError("Finish or cancel the current media upload first.");
+          return;
+        }
+        var input = form.querySelector(
+          '[data-media-input="' + button.dataset.mediaInsert + '"]',
+        );
+        if (input) {
+          input.value = "";
+          input.click();
+        }
+      });
+    });
+
+    if (uploadCancel) {
+      uploadCancel.addEventListener("click", function () {
+        if (mediaUpload) {
+          mediaUpload.controller.abort();
+        } else {
+          hideUploadPanel();
+        }
+      });
+    }
+
     form.addEventListener("submit", async function (event) {
       event.preventDefault();
       if (submitting) {
@@ -509,7 +797,13 @@
       submitting = true;
       clearError();
 
-      var saveButton = document.querySelector('button[form="entry-form"]');
+      if (mediaUpload) {
+        submitting = false;
+        showError("Waiting for the media upload to finish before saving.");
+        syncSaveButton();
+        return;
+      }
+
       var saveLabel = saveButton ? saveButton.textContent : "";
 
       function release() {
@@ -520,9 +814,9 @@
           titleInput.disabled = false;
         }
         if (saveButton) {
-          saveButton.disabled = false;
           saveButton.textContent = saveLabel;
         }
+        syncSaveButton();
       }
 
       function abort(message) {
@@ -568,6 +862,8 @@
         abort("The editor form is incomplete. Reload the page.");
         return;
       }
+
+      syncMediaIds();
 
       var editorCard = form.querySelector(".editor-card");
       form.setAttribute("aria-busy", "true");

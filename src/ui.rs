@@ -530,6 +530,11 @@ pub fn icon(name: &str) -> Unescaped<String> {
             r#"<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M19.1 4.9 17 7M7 17l-2.1 2.1"/>"#
         }
         "plus" => r#"<path d="M4 12h16M12 4v16"/>"#,
+        "image" => {
+            r#"<rect x="3" y="4" width="18" height="16"/><circle cx="8" cy="9" r="1.5"/><path d="m4 18 5-5 4 4 2-2 5 5"/>"#
+        }
+        "video" => r#"<rect x="3" y="5" width="13" height="14"/><path d="m16 10 5-3v10l-5-3"/>"#,
+        "audio" => r#"<path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2"/>"#,
         _ => "",
     };
     Unescaped::new_unchecked(format!(

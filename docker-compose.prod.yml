@@ -30,6 +30,8 @@ services:
     volumes:
       # Only used when RESEND_API_KEY is unset; keeps local email recoverable.
       - outbox:/app/outbox
+      # Only used if MEDIA_LOCAL_DIR is explicitly set; production should use R2.
+      - media:/app/media
     networks:
       shared:
         aliases:
@@ -42,3 +44,4 @@ networks:
 
 volumes:
   outbox:
+  media:

@@ -79,6 +79,26 @@
     }
   }
 
+  function mediaIndex(summary, compact) {
+    var wrap = document.createElement("div");
+    wrap.className = "media-index" + (compact ? " media-index--inline" : "");
+    var mark = document.createElement("span");
+    mark.className = "media-index__mark";
+    mark.setAttribute("aria-hidden", "true");
+    var count = document.createElement("p");
+    count.className = "media-index__count";
+    count.textContent = summary;
+    wrap.appendChild(mark);
+    wrap.appendChild(count);
+    if (!compact) {
+      var note = document.createElement("span");
+      note.className = "media-index__note";
+      note.textContent = "Stored encrypted";
+      wrap.appendChild(note);
+    }
+    return wrap;
+  }
+
   async function fetchEntries() {
     if (entriesCache) {
       return entriesCache;
@@ -202,7 +222,21 @@
           ),
         );
         clearContentLoading(contentElement);
-        contentElement.innerHTML = html;
+        var summary = crypto().mediaSummary(html);
+        var isView = Boolean(contentElement.closest(".entry-full"));
+        if (isView) {
+          contentElement.innerHTML = html;
+          if (window.PrefillMedia) {
+            window.PrefillMedia.enhance(contentElement);
+          }
+        } else if (summary && !crypto().plainText(html).trim()) {
+          contentElement.replaceChildren(mediaIndex(summary, false));
+        } else {
+          contentElement.innerHTML = html;
+          if (summary) {
+            contentElement.appendChild(mediaIndex(summary, true));
+          }
+        }
         contentElement.dataset.decrypted = "1";
         var words = wordCountElement(contentElement);
         clearWordLoading(words);

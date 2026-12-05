@@ -15,7 +15,7 @@ use topcoat::{
         content::Json,
         error::{bad_request, internal_server_error, not_found, unauthorized},
         request::{Bytes, raw_path_params},
-        response::{IntoResponse, Response},
+        response::Response,
         route,
     },
 };
@@ -588,7 +588,11 @@ fn meta(media: &Media) -> MediaMeta {
 }
 
 fn json_no_store<T: Serialize>(value: &T) -> Result<Response> {
-    let mut response = Json(value).into_response_without_context()?;
+    let mut response = Response::new(Body::from(serde_json::to_vec(value)?));
+    response.headers_mut().insert(
+        CONTENT_TYPE,
+        http::HeaderValue::from_static("application/json"),
+    );
     response
         .headers_mut()
         .insert(CACHE_CONTROL, http::HeaderValue::from_static("no-store"));
@@ -684,7 +688,7 @@ pub(crate) async fn complete(
     if media.ready {
         return json_no_store(&meta(&media));
     }
-    if !media.entry_id.is_none() {
+    if media.entry_id.is_some() {
         return Err(bad_request("this media is already attached").into());
     }
     let store = store(cx);
@@ -965,7 +969,13 @@ mod tests {
             max_bytes: 10 * 1024 * 1024,
         };
         assert!(store.is_local());
-        assert_eq!(store.verify_object("media/1/test").await.unwrap_err().contains("stat"), true);
+        assert!(
+            store
+                .verify_object("media/1/test")
+                .await
+                .unwrap_err()
+                .contains("stat")
+        );
         store
             .save_local("media/1/test", b"encrypted bytes")
             .await

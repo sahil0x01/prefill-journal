@@ -315,7 +315,7 @@ pub async fn settings(cx: &Cx) -> Result<impl View> {
                     (ui::flash(cx, "Login password updated. Other sessions were signed out. Your vault passphrase is unchanged.", false))
                 }
                 if deleted {
-                    (ui::flash(cx, "Your account and every encrypted entry were deleted.", false))
+                    (ui::flash(cx, "Your account, every encrypted entry and all stored media were deleted.", false))
                 }
                 if !error.is_empty() {
                     (ui::flash(cx, error, true))
@@ -388,6 +388,8 @@ pub async fn delete_account(cx: &Cx, Form(form): Form<DeleteAccountForm>) -> Res
     if form.confirm != "DELETE" {
         return Ok(see_other("/settings?error=delete_confirm"));
     }
+
+    crate::media::delete_for_user(cx, user.id).await?;
 
     let mut tx = db.transaction().await?;
     Entry::filter(Entry::fields().user_id().eq(user.id))

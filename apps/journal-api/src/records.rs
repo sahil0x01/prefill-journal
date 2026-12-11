@@ -2,8 +2,9 @@
 //!
 //! A record is an id, a version and a blob the server can't read. Writes name
 //! the version they started from (optimistic concurrency), count against the
-//! plan's storage limit, and are refused for unverified accounts. Devices catch
-//! up by asking for everything after the last `seq` they saw.
+//! plan's storage limit across every prefill app (see `members`), and are
+//! refused for unverified accounts. Devices catch up by asking for everything
+//! after the last `seq` they saw.
 
 use axum::{
     extract::{Path, Query, State},
@@ -15,7 +16,8 @@ use sqlx::FromRow;
 use uuid::Uuid;
 
 use crate::{
-    auth::{self, UserRow},
+    auth::{self, Session},
+    members,
     util::{b64_decode, b64_encode, ApiError},
     AppState,
 };
@@ -40,7 +42,7 @@ pub struct PutRequest {
 pub struct PutResponse {
     version: i32,
     seq: i64,
-    /// Total stored after this write, so the UI can update its bar.
+    /// Total stored across every prefill app after this write, so the UI can update its bar.
     storage_used_bytes: i64,
 }
 
@@ -83,12 +85,10 @@ pub struct ListResponse {
     more: bool,
 }
 
-/// Writes need a verified account (when verification is on) and are rate limited per user.
-pub(crate) fn check_can_write(state: &AppState, user: &UserRow) -> Result<(), ApiError> {
-    if state.require_verification && user.email_verified_at.is_none() {
-        return Err(ApiError(StatusCode::FORBIDDEN, "email_unverified"));
-    }
-    if !state.limits.writes.allow(&user.id.to_string()) {
+/// Writes need a verified account and are rate limited per person.
+pub(crate) fn check_can_write(state: &AppState, me: &Session) -> Result<(), ApiError> {
+    me.require_verified()?;
+    if !state.limits.writes.allow(&me.id.to_string()) {
         return Err(ApiError::RATE_LIMITED);
     }
     Ok(())
@@ -98,20 +98,6 @@ struct Existing {
     version: i32,
     size: i64,
     deleted: bool,
-}
-
-/// Lock the user's row (so two writes can't both squeeze under the limit) and
-/// read what they have stored against what their plan allows.
-pub(crate) async fn lock_usage(tx: &mut sqlx::Transaction<'_, sqlx::Postgres>, user_id: Uuid) -> Result<(i64, i64), ApiError> {
-    sqlx::query_as::<_, (i64, i64)>(
-        "SELECT u.storage_used_bytes, p.storage_limit_bytes
-         FROM users u JOIN plans p ON p.id = u.plan_id
-         WHERE u.id = $1 FOR UPDATE OF u",
-    )
-    .bind(user_id)
-    .fetch_one(&mut **tx)
-    .await
-    .map_err(auth::db_error)
 }
 
 async fn existing(tx: &mut sqlx::Transaction<'_, sqlx::Postgres>, user_id: Uuid, id: Uuid) -> Result<Option<Existing>, ApiError> {
@@ -132,8 +118,8 @@ pub async fn put(
     Path(id): Path<Uuid>,
     Json(req): Json<PutRequest>,
 ) -> Result<Json<PutResponse>, ApiError> {
-    let user = auth::session_user(&state, &headers).await?;
-    check_can_write(&state, &user)?;
+    let me = auth::me(&state, &headers).await?;
+    check_can_write(&state, &me)?;
     let ciphertext = b64_decode(&req.ciphertext, MIN_RECORD_BYTES..=MAX_RECORD_BYTES)
         .ok_or(ApiError(StatusCode::BAD_REQUEST, "invalid_record"))?;
     if req.base_version < 0 {
@@ -142,9 +128,8 @@ pub async fn put(
     let new_size = ciphertext.len() as i64;
 
     let mut tx = state.db.begin().await.map_err(auth::db_error)?;
-    let (used, limit) = lock_usage(&mut tx, user.id).await?;
-    let old = existing(&mut tx, user.id, id).await?;
-
+    members::lock(&mut tx, me.id).await?;
+    let old = existing(&mut tx, me.id, id).await?;
     let (old_size, next_version) = match &old {
         None if req.base_version == 0 => (0, 1),
         Some(o) if o.deleted => return Err(ApiError(StatusCode::GONE, "record_deleted")),
@@ -152,35 +137,37 @@ pub async fn put(
         _ => return Err(ApiError(StatusCode::CONFLICT, "version_conflict")),
     };
     let delta = new_size - old_size;
-    // Shrinking is always allowed, so a full account can always free space.
-    if delta > 0 && used + delta > limit {
-        return Err(ApiError(StatusCode::PAYMENT_REQUIRED, "storage_full"));
+    // Growing needs room across every app; shrinking is always allowed, so a full account
+    // can always free space.
+    let reserved = members::reserve(&state, me.id, delta).await?;
+    let written = async {
+        let seq: i64 = sqlx::query_scalar(
+            "INSERT INTO records (user_id, id, version, seq, ciphertext)
+             VALUES ($1, $2, $3, nextval('record_seq'), $4)
+             ON CONFLICT (user_id, id) DO UPDATE
+                 SET version = EXCLUDED.version, seq = EXCLUDED.seq,
+                     ciphertext = EXCLUDED.ciphertext, updated_at = now()
+             RETURNING seq",
+        )
+        .bind(me.id)
+        .bind(id)
+        .bind(next_version)
+        .bind(&ciphertext)
+        .fetch_one(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok::<_, sqlx::Error>(seq)
     }
-
-    let seq: i64 = sqlx::query_scalar(
-        "INSERT INTO records (user_id, id, version, seq, ciphertext)
-         VALUES ($1, $2, $3, nextval('record_seq'), $4)
-         ON CONFLICT (user_id, id) DO UPDATE
-             SET version = EXCLUDED.version, seq = EXCLUDED.seq,
-                 ciphertext = EXCLUDED.ciphertext, updated_at = now()
-         RETURNING seq",
-    )
-    .bind(user.id)
-    .bind(id)
-    .bind(next_version)
-    .bind(&ciphertext)
-    .fetch_one(&mut *tx)
-    .await
-    .map_err(auth::db_error)?;
-    let used = used + delta;
-    sqlx::query("UPDATE users SET storage_used_bytes = $2 WHERE id = $1")
-        .bind(user.id)
-        .bind(used)
-        .execute(&mut *tx)
-        .await
-        .map_err(auth::db_error)?;
-    tx.commit().await.map_err(auth::db_error)?;
-
+    .await;
+    let seq = match written {
+        Ok(seq) => seq,
+        Err(e) => {
+            members::give_back(&state, me.id, delta).await;
+            return Err(auth::db_error(e));
+        }
+    };
+    let usage = if delta < 0 { members::give_back(&state, me.id, -delta).await } else { reserved };
+    let used = usage.map_or(me.plan.storage_used_bytes, |u| u.used);
     Ok(Json(PutResponse { version: next_version, seq, storage_used_bytes: used }))
 }
 
@@ -190,18 +177,18 @@ pub async fn delete(
     Path(id): Path<Uuid>,
     Query(q): Query<DeleteQuery>,
 ) -> Result<Json<PutResponse>, ApiError> {
-    let user = auth::session_user(&state, &headers).await?;
-    if !state.limits.writes.allow(&user.id.to_string()) {
+    let me = auth::me(&state, &headers).await?;
+    if !state.limits.writes.allow(&me.id.to_string()) {
         return Err(ApiError::RATE_LIMITED);
     }
     let mut tx = state.db.begin().await.map_err(auth::db_error)?;
-    let (used, _) = lock_usage(&mut tx, user.id).await?;
-    let Some(old) = existing(&mut tx, user.id, id).await? else {
+    members::lock(&mut tx, me.id).await?;
+    let Some(old) = existing(&mut tx, me.id, id).await? else {
         return Err(ApiError(StatusCode::NOT_FOUND, "not_found"));
     };
     if old.deleted {
         // Deleting twice is fine: report the state it is already in.
-        return Ok(Json(PutResponse { version: old.version, seq: 0, storage_used_bytes: used }));
+        return Ok(Json(PutResponse { version: old.version, seq: 0, storage_used_bytes: me.plan.storage_used_bytes }));
     }
     if old.version != q.base_version {
         return Err(ApiError(StatusCode::CONFLICT, "version_conflict"));
@@ -211,19 +198,13 @@ pub async fn delete(
                             ciphertext = ''::bytea, updated_at = now()
          WHERE user_id = $1 AND id = $2 RETURNING seq",
     )
-    .bind(user.id)
+    .bind(me.id)
     .bind(id)
     .fetch_one(&mut *tx)
     .await
     .map_err(auth::db_error)?;
-    let used = (used - old.size).max(0);
-    sqlx::query("UPDATE users SET storage_used_bytes = $2 WHERE id = $1")
-        .bind(user.id)
-        .bind(used)
-        .execute(&mut *tx)
-        .await
-        .map_err(auth::db_error)?;
     tx.commit().await.map_err(auth::db_error)?;
+    let used = members::give_back(&state, me.id, old.size).await.map_or(me.plan.storage_used_bytes, |u| u.used);
     Ok(Json(PutResponse { version: old.version + 1, seq, storage_used_bytes: used }))
 }
 
@@ -232,7 +213,7 @@ pub async fn list(
     headers: HeaderMap,
     Query(q): Query<ListQuery>,
 ) -> Result<Json<ListResponse>, ApiError> {
-    let user = auth::session_user(&state, &headers).await?;
+    let user = auth::me(&state, &headers).await?;
     let limit = q.limit.unwrap_or(PAGE_DEFAULT).clamp(1, PAGE_MAX);
     // One extra row tells us whether there is another page.
     let mut rows = sqlx::query_as::<_, RecordRow>(

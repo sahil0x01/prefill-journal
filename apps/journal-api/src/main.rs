@@ -1,13 +1,14 @@
-//! prefill Journal API: accounts and sessions, plans and storage limits, encrypted
-//! records and photo blobs. Zero-knowledge: it stores ciphertext and public keys only.
+//! prefill Journal API: encrypted records and files (photos, video, sound and any other file).
+//! Zero-knowledge: it stores ciphertext only.
+//!
+//! Accounts, sign-in, plans, billing and the storage limit belong to the shared prefill account
+//! service (sahil0x01/prefill-accounts), which every prefill app uses. Journal asks it who is
+//! signed in and reserves storage there before it stores anything.
 
-mod account;
 mod auth;
-mod billing;
 mod blobs;
+mod members;
 mod observe;
-mod mail;
-mod recovery;
 mod records;
 mod s3;
 mod util;
@@ -15,7 +16,7 @@ mod util;
 use std::{net::SocketAddr, sync::Arc, time::Duration};
 
 use axum::{
-    extract::State,
+    extract::{FromRef, State},
     http::StatusCode,
     routing::{get, post, put},
     Router,
@@ -33,30 +34,12 @@ const DEFAULT_SCHEMA: &str = "prefill_journal";
 const TEN_MINUTES: Duration = Duration::from_secs(10 * 60);
 
 pub struct Limits {
-    pub prelogin: RateLimiter,
-    pub signup: RateLimiter,
-    pub login_ip: RateLimiter,
-    pub login_email: RateLimiter,
-    pub verify: RateLimiter,
-    pub resend: RateLimiter,
-    pub recover_ip: RateLimiter,
-    pub recover_email: RateLimiter,
-    pub account: RateLimiter,
     pub writes: RateLimiter,
 }
 
 impl Limits {
     fn new() -> Self {
         Self {
-            prelogin: RateLimiter::new(60, TEN_MINUTES),
-            signup: RateLimiter::new(10, TEN_MINUTES),
-            login_ip: RateLimiter::new(30, TEN_MINUTES),
-            login_email: RateLimiter::new(10, TEN_MINUTES),
-            verify: RateLimiter::new(30, TEN_MINUTES),
-            resend: RateLimiter::new(3, TEN_MINUTES),
-            recover_ip: RateLimiter::new(20, TEN_MINUTES),
-            recover_email: RateLimiter::new(8, TEN_MINUTES),
-            account: RateLimiter::new(5, TEN_MINUTES),
             // Editing autosaves, so this is generous: 2 writes a second, sustained.
             writes: RateLimiter::new(1200, TEN_MINUTES),
         }
@@ -68,20 +51,16 @@ pub struct AppState {
     pub db: PgPool,
     pub limits: Arc<Limits>,
     pub trust_proxy: bool,
-    pub cookie_secure: bool,
-    /// Server secret: makes the salts shown for unknown emails unguessable.
-    pub secret: Arc<[u8]>,
-    /// Salt and hash burned on logins for unknown emails.
-    pub dummy_auth: Arc<([u8; 16], [u8; 32])>,
-    /// New accounts must confirm their email before they can store anything.
-    pub require_verification: bool,
-    pub mail: Arc<mail::Mailer>,
-    /// Public address of the app, used to build links in emails. No trailing slash.
-    pub app_url: Arc<str>,
-    /// None until Polar is configured.
-    pub billing: Option<Arc<billing::Billing>>,
+    /// The shared prefill account service: sessions, plans and storage.
+    pub accounts: Arc<prefill_account::Accounts>,
     /// None until R2 (or another S3-compatible bucket) is configured.
     pub store: Option<Arc<s3::ObjectStore>>,
+}
+
+impl FromRef<AppState> for Arc<prefill_account::Accounts> {
+    fn from_ref(state: &AppState) -> Self {
+        state.accounts.clone()
+    }
 }
 
 /// Schema names are interpolated into `CREATE SCHEMA`, so only allow plain identifiers.
@@ -120,29 +99,6 @@ async fn health(State(state): State<AppState>) -> StatusCode {
 fn router(state: AppState) -> Router {
     Router::new()
         .route("/api/health", get(health))
-        .route("/api/auth/prelogin", post(auth::prelogin))
-        .route("/api/auth/signup", post(auth::signup))
-        .route("/api/auth/login", post(auth::login))
-        .route("/api/auth/logout", post(auth::logout))
-        .route("/api/auth/verify-email", post(auth::verify_email))
-        .route("/api/auth/resend-verification", post(auth::resend_verification))
-        .route("/api/auth/recover/start", post(recovery::start))
-        .route("/api/auth/recover/finish", post(recovery::finish))
-        .route("/api/account/password", post(account::change_password))
-        .route("/api/account/recovery-key", post(account::rotate_recovery_key))
-        .route("/api/account/delete", post(account::delete_account))
-        .route("/api/account/sessions", get(account::list_sessions))
-        .route("/api/account/sessions/revoke-others", post(account::revoke_other_sessions))
-        .route("/api/account/sessions/{id}", axum::routing::delete(account::revoke_session))
-        .route("/api/account/email", post(account::start_email_change))
-        .route("/api/auth/confirm-email-change", post(account::confirm_email_change))
-        .route("/api/billing", get(billing::info))
-        .route("/api/billing/checkout", post(billing::checkout))
-        .route("/api/billing/change", post(billing::change))
-        .route("/api/billing/cancel", post(billing::cancel))
-        .route("/api/billing/resume", post(billing::resume))
-        .route("/api/billing/portal", post(billing::portal))
-        .route("/api/billing/webhook", post(billing::webhook))
         .route("/api/records", get(records::list))
         .route(
             "/api/records/{id}",
@@ -153,7 +109,7 @@ fn router(state: AppState) -> Router {
         .route("/api/blobs", get(blobs::info).post(blobs::reserve))
         .route("/api/blobs/{id}", get(blobs::download).delete(blobs::remove))
         .route("/api/blobs/{id}/commit", post(blobs::commit))
-        .route("/api/me", get(auth::me))
+        .route("/internal/purge", post(members::purge))
         // One line per request: status and time, inside the request's own span (id, route).
         .layer(
             TraceLayer::new_for_http()
@@ -172,41 +128,6 @@ fn env_flag(name: &str, default: bool) -> bool {
         Ok("0" | "false") => false,
         _ => default,
     }
-}
-
-/// Email settings. Verification needs a way to send mail: SMTP in production,
-/// or `LOG_EMAILS=true` to print links in the log (local dev). A self-hoster with
-/// no mail server can set `REQUIRE_EMAIL_VERIFICATION=false` instead.
-fn mail_config(require_verification: bool) -> anyhow::Result<(mail::Mailer, String)> {
-    if !require_verification {
-        tracing::warn!("email verification is off: anyone can use any address");
-        return Ok((mail::Mailer::Log, String::new()));
-    }
-    let app_url = std::env::var("APP_URL").unwrap_or_default().trim_end_matches('/').to_owned();
-    anyhow::ensure!(
-        app_url.starts_with("http://") || app_url.starts_with("https://"),
-        "APP_URL must be the public address of the app, e.g. https://journal.prefill.here"
-    );
-    let smtp_url = std::env::var("SMTP_URL").unwrap_or_default();
-    let resend_key = std::env::var("RESEND_API_KEY").unwrap_or_default();
-    let mailer = if !resend_key.is_empty() {
-        let from = std::env::var("MAIL_FROM").unwrap_or_default();
-        anyhow::ensure!(!from.is_empty(), "MAIL_FROM is required with RESEND_API_KEY, e.g. `prefill Journal <no-reply@example.com>`");
-        mail::Mailer::resend(&resend_key, &from)?
-    } else if !smtp_url.is_empty() {
-        let from = std::env::var("MAIL_FROM").unwrap_or_default();
-        anyhow::ensure!(!from.is_empty(), "MAIL_FROM is required with SMTP_URL, e.g. `prefill Journal <no-reply@example.com>`");
-        mail::Mailer::smtp(&smtp_url, &from)?
-    } else if env_flag("LOG_EMAILS", false) {
-        tracing::warn!("LOG_EMAILS is on: verification links are written to the log, not emailed");
-        mail::Mailer::Log
-    } else {
-        anyhow::bail!(
-            "email verification is on but no mail is configured. Set RESEND_API_KEY (or SMTP_URL) and MAIL_FROM, \
-             or LOG_EMAILS=true for local dev, or REQUIRE_EMAIL_VERIFICATION=false"
-        );
-    };
-    Ok((mailer, app_url))
 }
 
 fn main() -> anyhow::Result<()> {
@@ -232,20 +153,15 @@ async fn run() -> anyhow::Result<()> {
         .ok()
         .filter(|v| !v.is_empty())
         .ok_or_else(|| anyhow::anyhow!("DATABASE_URL is not set; point it at the shared Postgres"))?;
-    let secret = std::env::var("AUTH_SECRET").unwrap_or_default();
-    anyhow::ensure!(
-        secret.len() >= 32,
-        "AUTH_SECRET must be set to at least 32 random characters (e.g. `openssl rand -base64 32`)"
-    );
     let bind: SocketAddr = std::env::var("BIND_ADDR")
         .unwrap_or_else(|_| "127.0.0.1:8080".into())
         .parse()?;
     let trust_proxy = env_flag("TRUST_PROXY", false);
-    // Secure cookies are the default; turn off only for plain-http local dev.
-    let cookie_secure = env_flag("COOKIE_SECURE", true);
-
-    let require_verification = env_flag("REQUIRE_EMAIL_VERIFICATION", true);
-    let (mail, app_url) = mail_config(require_verification)?;
+    // ACCOUNTS_URL, INTERNAL_TOKEN and APP_ID (defaults to `journal`).
+    if std::env::var("APP_ID").map_or(true, |v| v.is_empty()) {
+        std::env::set_var("APP_ID", "journal");
+    }
+    let accounts = prefill_account::Accounts::from_env().map_err(|e| anyhow::anyhow!(e))?;
 
     let schema = std::env::var("DATABASE_SCHEMA").unwrap_or_else(|_| DEFAULT_SCHEMA.into());
     anyhow::ensure!(valid_schema(&schema), "DATABASE_SCHEMA must be a lowercase identifier, got {schema:?}");
@@ -269,22 +185,16 @@ async fn run() -> anyhow::Result<()> {
         db,
         limits: Arc::new(Limits::new()),
         trust_proxy,
-        cookie_secure,
-        secret: secret.into_bytes().into(),
-        dummy_auth: Arc::new(auth::make_dummy_auth()),
-        require_verification,
-        mail: Arc::new(mail),
-        app_url: app_url.into(),
-        billing: billing::Billing::from_env()?.map(Arc::new),
+        accounts: Arc::new(accounts),
         store: s3::ObjectStore::from_env()?.map(Arc::new),
     };
     if let Some(store) = state.store.clone() {
-        let db = state.db.clone();
+        let state = state.clone();
         tokio::spawn(async move {
             let mut tick = tokio::time::interval(Duration::from_secs(10 * 60));
             loop {
                 tick.tick().await;
-                match blobs::reap_pending(&db, &store).await {
+                match blobs::reap_pending(&state, &store).await {
                     Ok(0) => {}
                     Ok(n) => tracing::info!(removed = n, "removed unfinished uploads"),
                     Err(e) => tracing::error!(error = %e, "unfinished upload cleanup failed"),
@@ -292,16 +202,18 @@ async fn run() -> anyhow::Result<()> {
             }
         });
     }
-    if require_verification {
-        let db = state.db.clone();
+    {
+        // Tell the account service what Journal really stores, which fixes any drift in the
+        // shared storage count.
+        let state = state.clone();
         tokio::spawn(async move {
             let mut tick = tokio::time::interval(Duration::from_secs(60 * 60));
             loop {
                 tick.tick().await;
-                match auth::delete_stale_unverified(&db).await {
+                match members::recount(&state).await {
                     Ok(0) => {}
-                    Ok(n) => tracing::info!(deleted = n, "removed unverified accounts older than 7 days"),
-                    Err(e) => tracing::error!(error = %e, "unverified account cleanup failed"),
+                    Ok(n) => tracing::warn!(fixed = n, "storage counts drifted and were fixed"),
+                    Err(e) => tracing::error!(error = %e, "storage recount failed"),
                 }
             }
         });
@@ -322,10 +234,10 @@ mod tests {
 
     #[test]
     fn schema_names() {
-        for ok in ["prefill_journal", "journal", "_x1"] {
+        for ok in ["prefill_notes", "notes", "_x1"] {
             assert!(valid_schema(ok), "{ok}");
         }
-        for bad in ["", "Journal", "1journal", "pg_temp", "a-b", "a\"; DROP", "public.x"] {
+        for bad in ["", "Notes", "1notes", "pg_temp", "a-b", "a\"; DROP", "public.x"] {
             assert!(!valid_schema(bad), "{bad}");
         }
     }

@@ -4,8 +4,10 @@
 # (prefill-code-prod_default), where:
 #   - the shared Caddy routes journal.prefill.here to them (deploy/shared-caddy.Caddyfile)
 #   - the shared Postgres is `postgres`; Journal's tables live in schema prefill_journal
+#   - the shared prefill account service is `accounts-api` (from the prefill-accounts repo), which
+#     owns sign-in, plans, billing and storage usage for every prefill app
 #
-# Usage, from /opt/prefill-journal (.env holds DATABASE_URL and AUTH_SECRET, mode 600;
+# Usage, from /opt/prefill-journal (.env holds DATABASE_URL and INTERNAL_TOKEN, mode 600;
 # --env-file lets the build read VITE_SENTRY_DSN and TRACKER_ORIGIN from it too):
 #   docker compose --env-file .env -f deploy/compose.prod.yml up -d --build
 name: prefill-journal-prod
@@ -47,6 +49,8 @@ services:
     environment:
       BIND_ADDR: 0.0.0.0:8080
       TRUST_PROXY: "true"
+      APP_ID: journal
+      ACCOUNTS_URL: ${ACCOUNTS_URL:-http://accounts-api:8090}
       LOG_FORMAT: json
     networks:
       shared:

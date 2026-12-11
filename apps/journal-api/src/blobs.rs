@@ -2,8 +2,9 @@
 //!
 //! The browser encrypts a file and uploads the ciphertext straight to the bucket with a signed
 //! URL from here. The server never sees the bytes or what the file is. It keeps a ledger of
-//! sizes, so a file counts against the plan from the moment it is reserved, and it deletes the
-//! object when the browser says the file is gone (or when an upload is never finished).
+//! sizes, so a file counts against the plan (across every prefill app) from the moment it is
+//! reserved, and it deletes the object when the browser says the file is gone (or when an
+//! upload is never finished).
 
 use axum::{
     extract::{Path, State},
@@ -11,12 +12,11 @@ use axum::{
     Json,
 };
 use serde::{Deserialize, Serialize};
-use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::{
-    auth,
-    records::{check_can_write, lock_usage},
+    auth, members,
+    records::check_can_write,
     s3::ObjectStore,
     util::{ApiError, Done},
     AppState,
@@ -49,7 +49,7 @@ pub struct Info {
 }
 
 pub async fn info(State(state): State<AppState>, headers: HeaderMap) -> Result<Json<Info>, ApiError> {
-    auth::session_user(&state, &headers).await?;
+    auth::me(&state, &headers).await?;
     Ok(Json(Info { enabled: state.store.is_some(), max_bytes: MAX_BLOB_BYTES }))
 }
 
@@ -66,14 +66,14 @@ pub struct UrlOut {
 
 /// Reserve room for a file and get a URL to upload it to.
 pub async fn reserve(State(state): State<AppState>, headers: HeaderMap, Json(req): Json<Reserve>) -> Result<Json<UrlOut>, ApiError> {
-    let user = auth::session_user(&state, &headers).await?;
+    let user = auth::me(&state, &headers).await?;
     check_can_write(&state, &user)?;
     let store = store(&state)?;
     if req.size < 1 || req.size > MAX_BLOB_BYTES {
         return Err(ApiError(StatusCode::BAD_REQUEST, "invalid_blob"));
     }
     let mut tx = state.db.begin().await.map_err(auth::db_error)?;
-    let (used, limit) = lock_usage(&mut tx, user.id).await?;
+    members::lock(&mut tx, user.id).await?;
     let old: Option<(i64, bool)> = sqlx::query_as("SELECT size, committed FROM blobs WHERE user_id = $1 AND id = $2 FOR UPDATE")
         .bind(user.id)
         .bind(req.id)
@@ -86,32 +86,33 @@ pub async fn reserve(State(state): State<AppState>, headers: HeaderMap, Json(req
         None => 0,
     };
     let delta = req.size - old_size;
-    if delta > 0 && used + delta > limit {
-        return Err(ApiError(StatusCode::PAYMENT_REQUIRED, "storage_full"));
-    }
-    sqlx::query(
-        "INSERT INTO blobs (user_id, id, size) VALUES ($1, $2, $3)
-         ON CONFLICT (user_id, id) DO UPDATE SET size = EXCLUDED.size, created_at = now()",
-    )
-    .bind(user.id)
-    .bind(req.id)
-    .bind(req.size)
-    .execute(&mut *tx)
-    .await
-    .map_err(auth::db_error)?;
-    sqlx::query("UPDATE users SET storage_used_bytes = storage_used_bytes + $2 WHERE id = $1")
+    members::reserve(&state, user.id, delta).await?;
+    let written = async {
+        sqlx::query(
+            "INSERT INTO blobs (user_id, id, size) VALUES ($1, $2, $3)
+             ON CONFLICT (user_id, id) DO UPDATE SET size = EXCLUDED.size, created_at = now()",
+        )
         .bind(user.id)
-        .bind(delta)
+        .bind(req.id)
+        .bind(req.size)
         .execute(&mut *tx)
-        .await
-        .map_err(auth::db_error)?;
-    tx.commit().await.map_err(auth::db_error)?;
+        .await?;
+        tx.commit().await
+    }
+    .await;
+    if let Err(e) = written {
+        members::give_back(&state, user.id, delta).await;
+        return Err(auth::db_error(e));
+    }
+    if delta < 0 {
+        members::give_back(&state, user.id, -delta).await;
+    }
     Ok(Json(UrlOut { url: store.upload_url(&key(user.id, req.id), req.size as u64) }))
 }
 
 /// Confirm an upload: the object must be there at exactly the size that was reserved.
 pub async fn commit(State(state): State<AppState>, headers: HeaderMap, Path(id): Path<Uuid>) -> Result<Json<Done>, ApiError> {
-    let user = auth::session_user(&state, &headers).await?;
+    let user = auth::me(&state, &headers).await?;
     let store = store(&state)?;
     let row: Option<(i64, bool)> = sqlx::query_as("SELECT size, committed FROM blobs WHERE user_id = $1 AND id = $2")
         .bind(user.id)
@@ -140,7 +141,7 @@ pub async fn commit(State(state): State<AppState>, headers: HeaderMap, Path(id):
 
 /// A short-lived URL to download one of your files from.
 pub async fn download(State(state): State<AppState>, headers: HeaderMap, Path(id): Path<Uuid>) -> Result<Json<UrlOut>, ApiError> {
-    let user = auth::session_user(&state, &headers).await?;
+    let user = auth::me(&state, &headers).await?;
     let store = store(&state)?;
     let found: Option<bool> = sqlx::query_scalar("SELECT committed FROM blobs WHERE user_id = $1 AND id = $2")
         .bind(user.id)
@@ -156,36 +157,29 @@ pub async fn download(State(state): State<AppState>, headers: HeaderMap, Path(id
 
 /// Free a file's space. Deleting one that is already gone is fine.
 pub async fn remove(State(state): State<AppState>, headers: HeaderMap, Path(id): Path<Uuid>) -> Result<Json<Done>, ApiError> {
-    let user = auth::session_user(&state, &headers).await?;
+    let user = auth::me(&state, &headers).await?;
     if !state.limits.writes.allow(&user.id.to_string()) {
         return Err(ApiError::RATE_LIMITED);
     }
     let store = store(&state)?;
     // Object first: if the bucket is down the row stays, and the delete can be tried again.
     store.delete(&key(user.id, id)).await.map_err(storage_error)?;
-    release(&state.db, user.id, id).await?;
+    release(&state, user.id, id).await?;
     Ok(Json(Done { ok: true }))
 }
 
 /// Drop a blob's ledger row and give its bytes back.
-async fn release(db: &PgPool, user: Uuid, id: Uuid) -> Result<(), ApiError> {
-    let mut tx = db.begin().await.map_err(auth::db_error)?;
-    let (used, _) = lock_usage(&mut tx, user).await?;
+async fn release(state: &AppState, user: Uuid, id: Uuid) -> Result<(), ApiError> {
     let size: Option<i64> = sqlx::query_scalar("DELETE FROM blobs WHERE user_id = $1 AND id = $2 RETURNING size")
         .bind(user)
         .bind(id)
-        .fetch_optional(&mut *tx)
+        .fetch_optional(&state.db)
         .await
         .map_err(auth::db_error)?;
     if let Some(size) = size {
-        sqlx::query("UPDATE users SET storage_used_bytes = $2 WHERE id = $1")
-            .bind(user)
-            .bind((used - size).max(0))
-            .execute(&mut *tx)
-            .await
-            .map_err(auth::db_error)?;
+        members::give_back(state, user, size).await;
     }
-    tx.commit().await.map_err(auth::db_error)
+    Ok(())
 }
 
 /// Before an account is deleted: remove every one of its objects. Errors stop the deletion, so it can be retried.
@@ -206,7 +200,8 @@ pub async fn purge_user(state: &AppState, user: Uuid) -> Result<(), ApiError> {
 }
 
 /// Throw away uploads that were reserved but never confirmed.
-pub async fn reap_pending(db: &PgPool, store: &ObjectStore) -> anyhow::Result<u64> {
+pub async fn reap_pending(state: &AppState, store: &ObjectStore) -> anyhow::Result<u64> {
+    let db = &state.db;
     let stale: Vec<(Uuid, Uuid)> = sqlx::query_as(
         "SELECT user_id, id FROM blobs WHERE NOT committed AND created_at < now() - make_interval(mins => $1)",
     )
@@ -220,7 +215,7 @@ pub async fn reap_pending(db: &PgPool, store: &ObjectStore) -> anyhow::Result<u6
             tracing::warn!(error = %e, "could not remove an unfinished upload, will retry");
             continue;
         }
-        if release(db, user, id).await.is_ok() {
+        if release(state, user, id).await.is_ok() {
             n += 1;
         }
     }

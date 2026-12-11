@@ -1,16 +1,18 @@
 # prefill Journal
 
-Journals that feel like paper, and a server that can't read them. Pages and photos are
+Journals that feel like paper, and a server that can't read them. Pages, photos and files are
 encrypted in your browser before they're synced. Open source, and you can run your own server.
 
-Part of prefill, built on the same stack as prefill Notes.
+Part of prefill, built on the same stack as prefill Notes. One prefill account and one plan
+cover every prefill app; sign-in, plans and billing live in
+[prefill-accounts](https://github.com/sahil0x01/prefill-accounts).
 
 ## What's here
 
 | Path | What |
 | --- | --- |
 | `apps/journal-web` | The Journal app (React 19, Vite, Tailwind v4). Crypto runs in a Web Worker with libsodium |
-| `apps/journal-api` | Accounts, sync, photo storage and billing API (Rust, Axum, sqlx, Postgres) |
+| `apps/journal-api` | Sync and file storage API (Rust, Axum, sqlx, Postgres) |
 | `deploy/compose.yml` | A local Postgres for development |
 | `deploy/compose.prod.yml` | Production: app + API on the shared VPS network |
 
@@ -38,8 +40,10 @@ CREATE ROLE prefill_journal LOGIN PASSWORD 'prefill_journal_dev';
 CREATE SCHEMA prefill_journal AUTHORIZATION prefill_journal;
 SQL
 
+# Sign-in comes from the shared account service: run prefill-accounts on :8090 too (see its
+# README), with Journal in its APPS and the same INTERNAL_TOKEN as this .env.
 cargo run -p journal-api     # API on :8082, runs migrations in prefill_journal
-pnpm install && pnpm dev     # the app on :5182, proxies /api
+pnpm install && pnpm dev     # the app on :5182; proxies /api/auth, /api/account, /api/billing to :8090, the rest to :8082
 ```
 
 The ports differ from Notes (5434, 8080, 5181), so both can run side by side.
@@ -53,14 +57,27 @@ pnpm test                    # real libsodium: login, password change, recovery
 
 ## How it works
 
-**Accounts and keys.** The same zero-knowledge scheme as Notes. The browser turns the
-password into keys with Argon2id and splits the result: only the **auth key** is sent (the
-server hashes it again); the **wrap key** never leaves the browser. A random **account key**
-encrypts everything and is stored wrapped twice, by the wrap key and by a **recovery key**
-shown once at signup. Unlocked keys live only in the Web Worker and are never saved, so a
-reload asks for the password again. Email verification, recovery, password change, signed-in
-devices, email change, account deletion and Polar billing all work as in Notes; the endpoint
-list is the same (`/api/auth/*`, `/api/account/*`, `/api/billing/*`, `/api/me`).
+**Accounts and keys.** Journal has no accounts of its own. Sign-in, the encrypted key
+bundle, email verification, recovery, sessions, the plan and billing belong to the shared
+prefill account ([prefill-accounts](https://github.com/sahil0x01/prefill-accounts)), the same
+one Notes and Tasks use. Zero-knowledge holds as in Notes: the browser turns the password into
+keys with Argon2id, sends only the **auth key**, and keeps the **wrap key**; a random **account
+key** encrypts everything and is stored wrapped twice, by the wrap key and by a **recovery key**.
+Unlocked keys live only in the Web Worker and are never saved.
+
+The Journal API checks each session with the account service (`GET /internal/session`, cached
+for 15 seconds). **Storage is one total across every prefill app:** before a write grows what
+Journal stores, the API reserves the bytes there (`POST /internal/usage`), which checks the
+plan's limit under a lock on the account. Failed writes, shrinking and deleting give bytes back,
+and are always allowed. Every hour the API recounts what each person stores here and sends the
+totals (`PUT /internal/usage`). When an account is deleted, the account service calls
+`POST /internal/purge` here, which removes that person's records and files.
+
+| Setting | |
+| --- | --- |
+| `ACCOUNTS_URL` | The account service, e.g. `http://accounts-api:8090` |
+| `INTERNAL_TOKEN` | 32+ characters, the same value as in prefill-accounts |
+| `APP_ID` | `journal` (the default) |
 
 **Records.** Everything a person writes is a *record*: an id, a version and a blob. A
 journal (its name, cover, binding, paper, size), a day's page and a photo are all inside the
@@ -73,14 +90,13 @@ content nor structure: not which journal a page belongs to, not its date.
 | `PUT /api/records/{id}` `{base_version, ciphertext}` | Create (`base_version` 0) or update; `409 version_conflict`, `402 storage_full`, `403 email_unverified` |
 | `DELETE /api/records/{id}?base_version=N` | Delete a record and free its storage |
 
-**Photos in object storage (Cloudflare R2).** Optional, as in Notes: set `R2_ACCOUNT_ID` (or
-`R2_ENDPOINT`), `R2_BUCKET`, `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY` and large photos are
+**Files in object storage (Cloudflare R2).** Optional, as in Notes: set `R2_ACCOUNT_ID` (or
+`R2_ENDPOINT`), `R2_BUCKET`, `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY` and large files are
 encrypted in the browser and uploaded straight to the bucket over short-lived signed URLs.
-Without them, photos stay inside records (25 MB cap).
+Without them, files stay inside records (25 MB cap).
 
-**Plans.** Every plan has every feature; plans differ only in storage: Free 100 MB, Plus
-10 GB ($3/month, $30/year), Pro 100 GB ($8/month, $80/year), self-hosted free. Billing is off
-until the `POLAR_*` settings are set (see `.env.example`).
+**Plans.** One prefill plan covers every app, monthly or yearly, beside a free tier; plans
+differ only in storage, counted across all apps. Plans and Polar billing live in prefill-accounts.
 
 ## Deploy
 
@@ -89,13 +105,14 @@ stacks. Journal brings no Caddy or Postgres of its own:
 
 - `deploy/compose.prod.yml` runs `journal-app` (static files behind a small Caddy with a strict
   CSP, `deploy/app.Caddyfile`) and `journal-api` on the code stack's network.
-- The shared Caddy routes `/api/*` to `journal-api`, `/bugs/*` to Bugsink and everything else
+- Sign-in, plans and billing are the shared account service, `accounts-api`, on the same network.
+- The shared Caddy routes `/api/auth/*`, `/api/account/*` and `/api/billing/*` to `accounts-api`,
+  other `/api/*` to `journal-api`, `/bugs/*` to Bugsink and everything else
   to `journal-app`. Copy `deploy/shared-caddy.Caddyfile` into `/opt/prefill-code/Caddyfile`.
 
 On the server, `/opt/prefill-journal/.env` (mode 600) holds
-`DATABASE_URL=postgres://prefill_journal:<password>@postgres:5432/prefill`, `AUTH_SECRET`
-(`openssl rand -base64 32`), `APP_URL=https://journal.prefill.here`, `RESEND_API_KEY` and
-`MAIL_FROM`.
+`DATABASE_URL=postgres://prefill_journal:<password>@postgres:5432/prefill` and `INTERNAL_TOKEN`
+(the same value as the account service's). Deploy prefill-accounts first.
 
 ```bash
 cd /opt/prefill-journal && git pull --ff-only

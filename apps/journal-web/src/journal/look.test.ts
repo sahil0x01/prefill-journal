@@ -53,3 +53,60 @@ test("page days put today last only when it can be written", async () => {
   assert.equal(wordCount(" \n "), 0);
   assert.equal(promptFor("2026-12-11"), promptFor("2026-12-11"));
 });
+
+import { currentRun, firstLine, longestRun, matches, monthGrid, onThisDay, parseDay, searchTerms, snippet } from "./look.ts";
+
+test("month grid starts on Monday and shows six weeks", () => {
+  const g = monthGrid(new Date(2026, 11, 1));
+  assert.equal(g.length, 42);
+  assert.equal(g[0], "2026-11-30"); // 1 Dec 2026 is a Tuesday
+  assert.equal(g[1], "2026-12-01");
+});
+
+test("dates typed into search", () => {
+  const fri = new Date(2026, 11, 11, 9); // Friday
+  assert.equal(parseDay("today", fri), "2026-12-11");
+  assert.equal(parseDay("yesterday", fri), "2026-12-10");
+  assert.equal(parseDay("march 3", fri), "2026-03-03");
+  assert.equal(parseDay("3 Mar", fri), "2026-03-03");
+  assert.equal(parseDay("December 25", fri), "2025-12-25"); // not in the future
+  assert.equal(parseDay("march 3, 2024", fri), "2024-03-03");
+  assert.equal(parseDay("2025-02-29", fri), null);
+  assert.equal(parseDay("last friday", fri), "2026-12-04");
+  assert.equal(parseDay("friday", fri), "2026-12-11");
+  assert.equal(parseDay("monday", fri), "2026-12-07");
+  assert.equal(parseDay("frost", fri), null);
+  assert.equal(parseDay("march 32", fri), null);
+});
+
+test("on this day looks at earlier years only", () => {
+  const pages = [
+    { data: { day: "2025-12-11", body: "new flat" } },
+    { data: { day: "2024-12-11", body: "last draft" } },
+    { data: { day: "2026-12-11", body: "today" } },
+    { data: { day: "2025-12-10", body: "not it" } },
+    { data: { day: "2023-12-11", body: "  " } },
+  ];
+  assert.deepEqual(onThisDay(pages, new Date(2026, 11, 11)).map((p) => p.data.day), ["2025-12-11", "2024-12-11"]);
+});
+
+test("runs of written days", () => {
+  const days = ["2026-12-08", "2026-12-09", "2026-12-10", "2026-12-01", "2026-12-02"];
+  assert.equal(currentRun(days, new Date(2026, 11, 11)), 3); // today not written yet: count to yesterday
+  assert.equal(currentRun([...days, "2026-12-11"], new Date(2026, 11, 11)), 4);
+  assert.equal(currentRun(days, new Date(2026, 11, 13)), 0);
+  assert.equal(longestRun(days), 3);
+  assert.equal(longestRun([]), 0);
+});
+
+test("search terms, matching and snippets", () => {
+  const terms = searchTerms("  Frost  car ");
+  assert.deepEqual(terms, ["frost", "car"]);
+  assert.ok(matches("The first frost on the car", terms));
+  assert.ok(!matches("The first frost", terms));
+  const parts = snippet("The first frost on the car this morning.", ["frost"]);
+  assert.deepEqual(parts.filter((p) => p.hit).map((p) => p.text), ["frost"]);
+  assert.equal(parts.map((p) => p.text).join(""), "The first frost on the car this morning.");
+  assert.equal(firstLine("one two three four five", 12), "one two…");
+  assert.equal(firstLine("\nFirst line\nsecond"), "First line");
+});

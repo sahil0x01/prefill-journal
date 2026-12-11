@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type TouchEvent } from "react";
+import { useOnePage } from "../device";
 import { clock, localDay, pageDate, pageDays, PEN_LABEL, plateLine, promptFor, wordCount } from "../journal/look";
 import type { Journals, SaveState } from "../journal/store";
 import { PENS, type Entry, type Journal, type Page, type Pen } from "../journal/types";
@@ -6,9 +7,11 @@ import { Kbd, ToolButton } from "../ui";
 
 /**
  * An open journal: two pages side by side, today's on the right. Arrow keys turn pages,
- * 1 to 5 pick a pen, Esc closes. On a phone only the right-hand page shows.
+ * 1 to 5 pick a pen, Esc closes. On a phone, or a tablet held upright, one page shows at a
+ * time: swipe left or right to turn it, and swipe down from the top to close the journal.
  */
-export function Spread({ store, id, onClose, onDetails }: { store: Journals; id: string; onClose: () => void; onDetails: () => void }) {
+export function Spread({ store, id, startDay, onClose, onDetails }: { store: Journals; id: string; startDay?: string; onClose: () => void; onDetails: () => void }) {
+  const onePage = useOnePage();
   const entry = store.journals.find((j) => j.id === id);
   const [today, setToday] = useState(() => localDay(new Date()));
   useEffect(() => {
@@ -28,8 +31,8 @@ export function Spread({ store, id, onClose, onDetails }: { store: Journals; id:
     todayWritable,
   );
 
-  // The spread opens on the last page, which is today when today can be written.
-  const [at, setAt] = useState(() => days.length - 1);
+  // The spread opens on the day asked for, or else on the last page, which is today when today can be written.
+  const [at, setAt] = useState(() => (startDay && days.includes(startDay) ? days.indexOf(startDay) : days.length - 1));
   const [turn, setTurn] = useState<"next" | "back" | null>(null);
   const index = Math.min(Math.max(at, 0), days.length - 1);
   const go = (to: number) => {
@@ -71,17 +74,35 @@ export function Spread({ store, id, onClose, onDetails }: { store: Journals; id:
     return () => removeEventListener("keydown", onKey);
   }, []);
 
+  // Swipes on a touch screen: sideways turns the page, down from the top closes the journal.
+  const touch = useRef<{ x: number; y: number; top: boolean } | null>(null);
+  const onTouchStart = (e: TouchEvent) => {
+    const t = e.touches[0];
+    touch.current = e.touches.length === 1 ? { x: t.clientX, y: t.clientY, top: t.clientY < 140 } : null;
+  };
+  const onTouchEnd = (e: TouchEvent) => {
+    const start = touch.current;
+    touch.current = null;
+    if (!start || getSelection()?.toString()) return;
+    const t = e.changedTouches[0];
+    const dx = t.clientX - start.x;
+    const dy = t.clientY - start.y;
+    if (Math.abs(dx) > 60 && Math.abs(dy) < 45) keys.current.go(keys.current.index + (dx < 0 ? 1 : -1));
+    else if (start.top && dy > 110 && Math.abs(dx) < 60) keys.current.onClose();
+  };
+
   if (!entry || !j) return null;
 
   const number = (day: string | undefined) => (day ? days.indexOf(day) + 1 : 0);
   const of = j.pages ? ` of ${j.pages}` : "";
-  const where = left ? `pages ${number(left)} and ${number(right)}${of}` : `page ${number(right)}${of}`;
+  const showLeft = !onePage && !!left;
+  const where = showLeft ? `pages ${number(left)} and ${number(right)}${of}` : `page ${number(right)}${of}`;
 
   return (
     <div className="desk flex min-h-dvh flex-col">
       <header className="flex min-h-12 flex-wrap items-center gap-3 border-b border-ink bg-paper px-4 py-2 sm:px-5">
         <ToolButton onClick={onClose} className="h-8 text-[13px]">
-          Close <Kbd>Esc</Kbd>
+          Close <span className="max-md:hidden"><Kbd>Esc</Kbd></span>
         </ToolButton>
         <span className="text-[14px] font-semibold">{j.name}</span>
         <span className="hidden font-mono text-[12px] text-muted sm:inline">
@@ -108,19 +129,19 @@ export function Spread({ store, id, onClose, onDetails }: { store: Journals; id:
         </div>
       </header>
 
-      <main className="flex flex-1 justify-center px-4 pt-9 pb-5 sm:px-6">
+      <main className="flex flex-1 justify-center px-3 pt-6 pb-5 sm:px-6 md:pt-9" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
         <div className="spread-open relative isolate flex w-full max-w-[1120px] items-start border border-ink shadow-[0_2px_0_var(--color-sheet),0_3px_0_var(--color-ink),0_5px_0_var(--color-sheet),0_6px_0_var(--color-ink),0_8px_0_var(--color-sheet),0_9px_0_var(--color-ink)]">
           <div aria-hidden className={`absolute -inset-3.5 -z-10 border border-ink cover-${j.cover}`} />
           <article
             key={`l-${left ?? "cover"}`}
-            className={`sheet sheet-${j.paper} hidden min-h-[640px] flex-1 self-stretch border-r border-ink md:block ${turn === "back" ? "turn-back" : ""}`}
+            className={`sheet sheet-${j.paper} min-h-[640px] flex-1 self-stretch border-r border-ink ${onePage ? "hidden" : "block"} ${turn === "back" ? "turn-back" : ""}`}
             aria-label={left ? `Page ${number(left)}, ${pageDate(left)}` : "Inside the cover"}
           >
             {left ? <ReadPage day={left} n={number(left)} pages={byDay(left)} today={today} /> : <InsideCover journal={j} />}
           </article>
           <article
             key={`r-${right ?? "none"}`}
-            className={`sheet sheet-${j.paper} min-h-[640px] flex-1 self-stretch ${turn === "next" ? "turn-next" : ""}`}
+            className={`sheet sheet-${j.paper} min-h-[calc(100dvh-190px)] flex-1 self-stretch md:min-h-[640px] ${onePage ? "border-l-[10px] border-l-ink" : ""} ${turn === "next" ? "turn-next" : turn === "back" && onePage ? "turn-back" : ""}`}
             aria-label={right ? `Page ${number(right)}, ${pageDate(right)}${right === today ? ", today" : ""}` : "No pages yet"}
             onAnimationEnd={() => setTurn(null)}
           >
@@ -176,13 +197,13 @@ export function Spread({ store, id, onClose, onDetails }: { store: Journals; id:
       </main>
 
       {canWrite && (
-        <nav aria-label="Pen tray" className="flex justify-center px-6 pb-[22px]">
-          <div className="flex items-end gap-1 overflow-x-auto border border-ink bg-paper px-2.5 py-2 shadow-[3px_3px_0_var(--color-ink)]">
+        <nav aria-label="Pen tray" className="sticky bottom-0 flex justify-center px-3 pb-[max(14px,env(safe-area-inset-bottom))] md:px-6 md:pb-[22px]">
+          <div className="flex max-w-full items-end gap-1 overflow-x-auto border border-ink bg-paper px-2 py-1.5 shadow-[3px_3px_0_var(--color-ink)] md:px-2.5 md:py-2">
             {PENS.map((p, i) => (
               <button key={p} type="button" className="pen" aria-pressed={pen === p} onClick={() => (setPen(p), area.current?.focus())}>
                 <PenIcon pen={p} />
                 <span>{PEN_LABEL[p]}</span>
-                <span className="kbd text-[10px]">{i + 1}</span>
+                <span className="kbd text-[10px] max-md:hidden">{i + 1}</span>
               </button>
             ))}
           </div>

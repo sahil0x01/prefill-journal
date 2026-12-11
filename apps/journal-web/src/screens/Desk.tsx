@@ -1,20 +1,31 @@
 import { useEffect, useRef, useState } from "react";
 import type { Me } from "../api";
+import { usePhone } from "../device";
 import { Book } from "../journal/Book";
-import { DESK_SIZE, deskHeading, fillPercent, lastWritten, plateLine, usage, usedLine } from "../journal/look";
+import { DESK_SIZE, deskHeading, fillPercent, lastWritten, onThisDay, plateLine, usage, usedLine } from "../journal/look";
 import { NEW_JOURNAL, useJournals, type SaveState } from "../journal/store";
 import type { Entry, Journal } from "../journal/types";
-import { FormError, Kbd, Loading, Logo, ToolButton } from "../ui";
+import { FormError, Kbd, Loading, ToolButton } from "../ui";
+import { Calendar, OnThisDay } from "./Calendar";
 import { JournalForm, type JournalPick } from "./JournalForm";
+import { BottomBar, TopBar, type Tab } from "./Nav";
+import { Search } from "./Search";
 import { Spread } from "./Spread";
 
-type View = { kind: "desk" } | { kind: "new"; name: string } | { kind: "open"; id: string } | { kind: "edit"; id: string; from: "desk" | "open" };
+type View =
+  | { kind: "desk" }
+  | { kind: "calendar"; focus?: string }
+  | { kind: "new"; name: string }
+  | { kind: "open"; id: string; day?: string; from?: "desk" | "calendar" }
+  | { kind: "edit"; id: string; from: "desk" | "open" };
 
 /** Home once signed in and unlocked: the journals in use on the desk, full ones on the shelf. */
 export function Desk({ me, onLogout, onOpenSecurity }: { me: Me; onLogout: () => void; onOpenSecurity: (section?: string) => void }) {
   const store = useJournals();
   const [view, setView] = useState<View>({ kind: "desk" });
+  const [searching, setSearching] = useState(false);
   const [today, setToday] = useState(() => new Date());
+  const phone = usePhone();
 
   // The heading and "last written" follow the date if the tab stays open past midnight.
   useEffect(() => {
@@ -22,10 +33,15 @@ export function Desk({ me, onLogout, onOpenSecurity }: { me: Me; onLogout: () =>
     return () => clearInterval(t);
   }, []);
 
-  // T opens today's page from the desk.
+  // Ctrl K (or Cmd K) searches from anywhere; T opens today's page from the desk.
   const todayKey = useRef<() => void>(() => {});
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setSearching((v) => !v);
+        return;
+      }
       if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.key.toLowerCase() !== "t") return;
       if (e.target instanceof HTMLElement && (e.target.isContentEditable || /^(TEXTAREA|INPUT|SELECT)$/.test(e.target.tagName))) return;
       e.preventDefault();
@@ -52,8 +68,24 @@ export function Desk({ me, onLogout, onOpenSecurity }: { me: Me; onLogout: () =>
   const toDesk = () => setView({ kind: "desk" });
   /** Open a journal on today's page; a full one moves to the shelf and its next volume opens. */
   const openToday = (id: string) => setView({ kind: "open", id: store.openForToday(id, today) });
+  /** Open a journal on a given day, from the calendar or search. */
+  const openDay = (id: string, day: string, from: "desk" | "calendar" = "desk") => (setSearching(false), setView({ kind: "open", id, day, from }));
+  const search = searching && <Search store={store} today={today} onClose={() => setSearching(false)} onOpen={(id, day) => openDay(id, day, view.kind === "calendar" ? "calendar" : "desk")} onGoto={(day) => (setSearching(false), setView({ kind: "calendar", focus: day }))} />;
   const opened = view.kind === "open" ? store.journals.find((j) => j.id === view.id) : undefined;
-  if (opened) return <Spread key={opened.id} store={store} id={opened.id} onClose={toDesk} onDetails={() => setView({ kind: "edit", id: opened.id, from: "open" })} />;
+  if (opened && view.kind === "open")
+    return (
+      <>
+        <Spread
+          key={`${opened.id}-${view.day ?? ""}`}
+          store={store}
+          id={opened.id}
+          startDay={view.day}
+          onClose={() => (view.from === "calendar" ? setView({ kind: "calendar", focus: view.day }) : toDesk())}
+          onDetails={() => setView({ kind: "edit", id: opened.id, from: "open" })}
+        />
+        {search}
+      </>
+    );
 
   const editing = view.kind === "edit" ? store.journals.find((j) => j.id === view.id) : undefined;
   if (view.kind === "new" || editing) {
@@ -84,30 +116,49 @@ export function Desk({ me, onLogout, onOpenSecurity }: { me: Me; onLogout: () =>
   const daily = onDesk.find((j) => j.id === latest?.data.journal) ?? onDesk[0];
   todayKey.current = () => daily && openToday(daily.id);
   const open = (j: Entry<Journal>) => (j.data.shelved ? setView({ kind: "open", id: j.id }) : openToday(j.id));
+  const tab: Tab = view.kind === "calendar" ? "calendar" : "desk";
+  const onTab = (t: Tab) => {
+    if (t === "settings") return onOpenSecurity();
+    if (t === "search") return setSearching(true);
+    setSearching(false);
+    setView(t === "calendar" ? { kind: "calendar" } : { kind: "desk" });
+  };
+  const journalName = (p: { data: { journal: string } }) => {
+    const j = store.journals.find((x) => x.id === p.data.journal)?.data;
+    return j ? `${j.name || "Untitled"}${j.volume > 1 ? ` ${j.volume}` : ""}` : "";
+  };
+  const memories = onThisDay(store.pages, today).slice(0, 2);
+
+  const bar = (
+    <TopBar tab={searching ? "search" : tab} onTab={onTab} note={<Saving save={store.save} />}>
+      <ToolButton onClick={onLogout} className="hidden md:inline-flex" title={me.user.email}>
+        Log out
+      </ToolButton>
+      <ToolButton primary onClick={() => setView({ kind: "new", name: "" })}>
+        New journal
+      </ToolButton>
+    </TopBar>
+  );
+
+  if (view.kind === "calendar")
+    return (
+      <div className="desk flex min-h-dvh flex-col">
+        {bar}
+        <Calendar key={view.focus ?? "now"} store={store} today={today} focus={view.focus} onOpen={(id, day) => openDay(id, day, "calendar")} />
+        <BottomBar tab={searching ? "search" : "calendar"} onTab={onTab} />
+        {search}
+      </div>
+    );
 
   return (
     <div className="desk flex min-h-dvh flex-col">
-      <header className="flex min-h-[52px] flex-wrap items-center gap-3.5 border-b border-ink bg-paper px-4 py-2 sm:px-7">
-        <Logo />
-        <Saving save={store.save} />
-        <div className="ml-auto flex flex-wrap items-center gap-2.5">
-          <ToolButton onClick={() => onOpenSecurity()} aria-label="Settings" title={me.user.email}>
-            <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden shape-rendering="crispEdges">
-              <path d="M6 0h2v2h2v1h1v1h2v2h-1v2h1v2h-2v1h-1v1H8v2H6v-2H4v-1H3v-1H1V8h1V6H1V4h2V3h1V2h2zM6 5v4h2V5z" fill="currentColor" fillRule="evenodd" />
-            </svg>
-          </ToolButton>
-          <ToolButton onClick={onLogout}>Log out</ToolButton>
-          <ToolButton primary onClick={() => setView({ kind: "new", name: "" })}>
-            New journal
-          </ToolButton>
-        </div>
-      </header>
+      {bar}
 
-      <main className="mx-auto flex w-full max-w-[1160px] flex-1 flex-col gap-10 px-5 pt-10 pb-14 sm:px-10">
-        <div className="flex flex-wrap items-end justify-between gap-6">
+      <main className="mx-auto flex w-full max-w-[1160px] flex-1 flex-col gap-8 px-4 pt-6 pb-24 sm:px-10 md:gap-10 md:pt-10 md:pb-14">
+        <div className="flex flex-wrap items-end justify-between gap-5 md:gap-6">
         <div>
           <p className="mb-2 font-mono text-[13px] text-muted">{kicker}</p>
-          <h1 className="text-[34px] font-semibold tracking-[-0.025em]">{title}</h1>
+          <h1 className="text-[28px] font-semibold tracking-[-0.025em] md:text-[34px]">{title}</h1>
           {store.journals.length > 0 && (
             <p className="mt-2.5 font-mono text-[13px]">
               {onDesk.length} {onDesk.length === 1 ? "journal" : "journals"} on the desk · {shelf.length} on the shelf · encrypted on this device
@@ -115,8 +166,8 @@ export function Desk({ me, onLogout, onOpenSecurity }: { me: Me; onLogout: () =>
           )}
         </div>
         {daily && (
-          <ToolButton primary onClick={() => openToday(daily.id)} className="h-11 px-[18px] text-[14.5px]">
-            Write today's page in {daily.data.name} <Kbd>T</Kbd>
+          <ToolButton primary onClick={() => openToday(daily.id)} className="h-11 px-[18px] text-[14.5px] max-md:w-full">
+            Write today's page in {daily.data.name} <span className="max-md:hidden"><Kbd>T</Kbd></span>
           </ToolButton>
         )}
         </div>
@@ -129,31 +180,34 @@ export function Desk({ me, onLogout, onOpenSecurity }: { me: Me; onLogout: () =>
               <h2 id="desk-h" className="mb-[22px] text-[15px] font-semibold">
                 On the desk
               </h2>
-              <div className="flex flex-wrap items-end gap-x-12 gap-y-11 pb-5">
+              <div className="grid grid-cols-2 items-end gap-x-5 gap-y-9 pb-5 md:flex md:flex-wrap md:gap-x-12 md:gap-y-11">
                 {onDesk.map((j) => (
-                  <DeskBook key={j.id} journal={j} pages={store.pages} today={today} onOpen={() => open(j)} />
+                  <DeskBook key={j.id} journal={j} pages={store.pages} today={today} scale={phone ? 0.86 : 1} onOpen={() => open(j)} />
                 ))}
                 <button
                   type="button"
                   onClick={() => setView({ kind: "new", name: "" })}
-                  className="mb-14 flex h-[212px] w-[150px] flex-col items-center justify-center gap-2.5 border border-dashed border-ink text-[14px] font-medium hover:bg-paper"
+                  className="mb-14 flex h-[180px] w-full max-w-[150px] flex-col items-center justify-center gap-2.5 border border-dashed border-ink text-[14px] font-medium hover:bg-paper md:h-[212px] md:w-[150px]"
                 >
                   <Plus />
                   New journal
                 </button>
               </div>
             </section>
+            {memories.length > 0 && <OnThisDay pages={memories} nameOf={journalName} today={today} onOpen={(id, day) => openDay(id, day)} />}
             <Shelf journals={shelf} onOpen={open} />
           </>
         )}
       </main>
+      <BottomBar tab={searching ? "search" : "desk"} onTab={onTab} />
+      {search}
     </div>
   );
 }
 
-function DeskBook({ journal, pages, today, onOpen }: { journal: Entry<Journal>; pages: Parameters<typeof usage>[1]; today: Date; onOpen: () => void }) {
+function DeskBook({ journal, pages, today, scale, onOpen }: { journal: Entry<Journal>; pages: Parameters<typeof usage>[1]; today: Date; scale: number; onOpen: () => void }) {
   const j = journal.data;
-  const [w, h] = DESK_SIZE[j.size];
+  const [w, h] = DESK_SIZE[j.size].map((n) => Math.round(n * scale));
   const { used, last } = usage(journal.id, pages);
   const pct = fillPercent(used, j.pages);
   const sub = plateLine(j);
@@ -183,7 +237,7 @@ function Shelf({ journals, onOpen }: { journals: Entry<Journal>[]; onOpen: (j: E
       <h2 id="shelf-h" className="flex items-center gap-2.5 text-[15px] font-semibold">
         The shelf <span className="font-mono text-[12px] font-normal text-muted">full journals, still readable</span>
       </h2>
-      <div className="flex items-end gap-1.5 border-b-4 border-ink px-2">
+      <div className="flex items-end gap-1.5 overflow-x-auto border-b-4 border-ink px-2">
         {journals.map((j) => (
           <button
             key={j.id}
@@ -198,7 +252,7 @@ function Shelf({ journals, onOpen }: { journals: Entry<Journal>[]; onOpen: (j: E
           </button>
         ))}
         <span className="flex-1" />
-        <span className="max-w-[200px] pb-2 text-right font-mono text-[12px]">When a journal fills up, it moves here and Volume 2 starts.</span>
+        <span className="hidden max-w-[200px] pb-2 text-right font-mono text-[12px] sm:inline">When a journal fills up, it moves here and Volume 2 starts.</span>
       </div>
     </section>
   );

@@ -16,6 +16,25 @@ export function usePhone(): boolean {
   );
 }
 
+/**
+ * One page at a time instead of a spread: phones, and tablets held upright. A tablet turned
+ * sideways shows the spread, like a book.
+ */
+const onePageQuery = typeof matchMedia === "function" ? matchMedia("(max-width: 899px), (orientation: portrait) and (max-width: 1199px)") : null;
+
+export const isOnePage = () => !!onePageQuery?.matches;
+
+export function useOnePage(): boolean {
+  return useSyncExternalStore(
+    (cb) => {
+      onePageQuery?.addEventListener("change", cb);
+      return () => onePageQuery?.removeEventListener("change", cb);
+    },
+    isOnePage,
+    () => false,
+  );
+}
+
 const LONG_PRESS_MS = 480;
 const SLOP = 10;
 

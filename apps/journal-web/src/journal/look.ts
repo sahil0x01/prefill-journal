@@ -122,3 +122,123 @@ export function promptFor(day: string): string {
   const n = Math.round((d.getTime() - start.getTime()) / 86400000);
   return PROMPTS[n % PROMPTS.length];
 }
+
+// ── browsing: the calendar, On this day and search. All of it runs on decrypted pages in the browser.
+
+export const MONTH_NAMES = MONTHS;
+
+/** "December 2026" */
+export const monthTitle = (d: Date) => `${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
+
+/** The 42 days (six Monday-first weeks) a month grid shows, as YYYY-MM-DD. */
+export function monthGrid(month: Date): string[] {
+  const first = new Date(month.getFullYear(), month.getMonth(), 1);
+  const back = (first.getDay() + 6) % 7;
+  return Array.from({ length: 42 }, (_, i) => localDay(new Date(first.getFullYear(), first.getMonth(), 1 - back + i)));
+}
+
+/** The first line of a page, cut to `max` characters at a word. */
+export function firstLine(body: string, max = 90): string {
+  const line = body.trim().split(/\n+/)[0]?.trim() ?? "";
+  if (line.length <= max) return line;
+  const cut = line.slice(0, max);
+  return `${cut.slice(0, Math.max(cut.lastIndexOf(" "), max - 20)).trimEnd()}…`;
+}
+
+/** Pages written on today's month and day in earlier years, newest first. */
+export function onThisDay<T extends { data: Pick<Page, "day" | "body"> }>(pages: T[], today: Date): T[] {
+  const md = localDay(today).slice(4);
+  const year = String(today.getFullYear());
+  return pages.filter((p) => p.data.day.slice(4) === md && p.data.day.slice(0, 4) < year && p.data.body.trim()).sort((a, b) => (a.data.day < b.data.day ? 1 : -1));
+}
+
+/** How many days in a row, ending today or yesterday, have a page. */
+export function currentRun(days: Iterable<string>, today: Date): number {
+  const set = new Set(days);
+  const d = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  if (!set.has(localDay(d))) d.setDate(d.getDate() - 1);
+  let n = 0;
+  while (set.has(localDay(d))) {
+    n++;
+    d.setDate(d.getDate() - 1);
+  }
+  return n;
+}
+
+/** The longest run of consecutive written days. */
+export function longestRun(days: Iterable<string>): number {
+  const sorted = [...new Set(days)].sort();
+  let best = 0;
+  let run = 0;
+  let prev: Date | null = null;
+  for (const day of sorted) {
+    const d = dayToDate(day);
+    run = prev && Math.round((d.getTime() - prev.getTime()) / 86400000) === 1 ? run + 1 : 1;
+    best = Math.max(best, run);
+    prev = d;
+  }
+  return best;
+}
+
+/** Search words: lower case, at least one letter or digit each. */
+export const searchTerms = (q: string) => q.toLowerCase().split(/\s+/).filter((t) => /[\p{L}\p{N}]/u.test(t));
+
+/** True when every term appears somewhere in the text. */
+export const matches = (text: string, terms: string[]) => {
+  const t = text.toLowerCase();
+  return terms.length > 0 && terms.every((term) => t.includes(term));
+};
+
+/** A short piece of text around the first term, split so the terms can be marked. */
+export function snippet(text: string, terms: string[], width = 80): { text: string; hit: boolean }[] {
+  const flat = text.replace(/\s+/g, " ").trim();
+  const lower = flat.toLowerCase();
+  const at = Math.min(...terms.map((t) => lower.indexOf(t)).filter((i) => i >= 0), flat.length);
+  let start = Math.max(0, at - Math.floor(width / 3));
+  if (start > 0) start = flat.indexOf(" ", start) + 1 || start;
+  let end = Math.min(flat.length, start + width);
+  if (end < flat.length) end = flat.lastIndexOf(" ", end) > start ? flat.lastIndexOf(" ", end) : end;
+  const piece = `${start > 0 ? "…" : ""}${flat.slice(start, end)}${end < flat.length ? "…" : ""}`;
+  if (!terms.length) return [{ text: piece, hit: false }];
+  const re = new RegExp(`(${terms.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})`, "gi");
+  return piece.split(re).filter(Boolean).map((part) => ({ text: part, hit: terms.includes(part.toLowerCase()) }));
+}
+
+const MONTH_INDEX = new Map(MONTHS.flatMap((m, i) => [[m.toLowerCase(), i] as const, [m.slice(0, 3).toLowerCase(), i] as const, [m.slice(0, 4).toLowerCase(), i] as const]));
+const WEEKDAY_INDEX = new Map(WEEKDAYS.flatMap((d, i) => [[d.toLowerCase(), i] as const, [d.slice(0, 3).toLowerCase(), i] as const]));
+
+/**
+ * A date typed into search: "today", "yesterday", "march 3", "3 mar", "march 3 2025",
+ * "last friday", "friday", or "2025-03-03". A day without a year means the latest one
+ * that isn't in the future. Null when it isn't a date.
+ */
+export function parseDay(raw: string, today: Date): string | null {
+  const q = raw.trim().toLowerCase().replace(/,/g, " ").replace(/\s+/g, " ");
+  if (!q) return null;
+  const base = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  if (q === "today") return localDay(base);
+  if (q === "yesterday") return localDay(new Date(base.getFullYear(), base.getMonth(), base.getDate() - 1));
+  const iso = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(q);
+  if (iso) return valid(+iso[1], +iso[2] - 1, +iso[3]);
+  const wd = /^(last )?([a-z]+)$/.exec(q);
+  if (wd && WEEKDAY_INDEX.has(wd[2])) {
+    const want = WEEKDAY_INDEX.get(wd[2])!;
+    let back = (base.getDay() - want + 7) % 7;
+    if (back === 0 && wd[1]) back = 7;
+    return localDay(new Date(base.getFullYear(), base.getMonth(), base.getDate() - back));
+  }
+  const md = /^([a-z]+)\.? (\d{1,2})(?:st|nd|rd|th)?(?: (\d{4}))?$/.exec(q) ?? null;
+  const dm = /^(\d{1,2})(?:st|nd|rd|th)? ([a-z]+)\.?(?: (\d{4}))?$/.exec(q) ?? null;
+  const [month, day, year] = md ? [md[1], +md[2], md[3]] : dm ? [dm[2], +dm[1], dm[3]] : [null, 0, undefined];
+  if (!month || !MONTH_INDEX.has(month)) return null;
+  const m = MONTH_INDEX.get(month)!;
+  if (year) return valid(+year, m, day);
+  const thisYear = valid(base.getFullYear(), m, day);
+  if (!thisYear) return null;
+  return thisYear > localDay(base) ? valid(base.getFullYear() - 1, m, day) : thisYear;
+}
+
+function valid(y: number, m: number, d: number): string | null {
+  const date = new Date(y, m, d);
+  return date.getFullYear() === y && date.getMonth() === m && date.getDate() === d ? localDay(date) : null;
+}

@@ -1,24 +1,210 @@
+import { useEffect, useState } from "react";
 import type { Me } from "../api";
-import { Logo } from "../ui";
+import { Book } from "../journal/Book";
+import { DESK_SIZE, deskHeading, fillPercent, lastWritten, plateLine, usage, usedLine } from "../journal/look";
+import { NEW_JOURNAL, useJournals, type SaveState } from "../journal/store";
+import type { Entry, Journal } from "../journal/types";
+import { FormError, Loading, Logo, ToolButton } from "../ui";
+import { JournalForm, type JournalPick } from "./JournalForm";
 
-/** Home once signed in and unlocked. The desk itself is built next; this holds its place. */
+type View = { kind: "desk" } | { kind: "new"; name: string } | { kind: "edit"; id: string };
+
+/** Home once signed in and unlocked: the journals in use on the desk, full ones on the shelf. */
 export function Desk({ me, onLogout, onOpenSecurity }: { me: Me; onLogout: () => void; onOpenSecurity: (section?: string) => void }) {
+  const store = useJournals();
+  const [view, setView] = useState<View>({ kind: "desk" });
+  const [today, setToday] = useState(() => new Date());
+
+  // The heading and "last written" follow the date if the tab stays open past midnight.
+  useEffect(() => {
+    const t = setInterval(() => setToday(new Date()), 60_000);
+    return () => clearInterval(t);
+  }, []);
+
+  if (store.status === "loading") return <Loading label="Opening your journals" />;
+  if (store.status === "error")
+    return (
+      <main className="desk grid min-h-dvh place-items-center px-6">
+        <div className="flex max-w-sm flex-col gap-4 border border-ink bg-paper p-6">
+          <h1 className="text-[17px] font-semibold">Your journals didn't open</h1>
+          <FormError>{store.error}</FormError>
+          <ToolButton primary onClick={store.retry} className="self-start">
+            Try again
+          </ToolButton>
+        </div>
+      </main>
+    );
+
+  const editing = view.kind === "edit" ? store.journals.find((j) => j.id === view.id) : undefined;
+  if (view.kind === "new" || editing) {
+    const back = () => setView({ kind: "desk" });
+    const start: JournalPick = editing ? editing.data : { ...NEW_JOURNAL, name: view.kind === "new" ? view.name : "" };
+    return (
+      <JournalForm
+        key={editing?.id ?? "new"}
+        start={start}
+        editing={!!editing}
+        used={editing ? usage(editing.id, store.pages).used : 0}
+        onCancel={back}
+        onSave={(pick) => {
+          if (editing) store.editJournal(editing.id, pick);
+          else store.createJournal(pick);
+          back();
+        }}
+        onDelete={editing ? () => (void store.removeJournal(editing.id), back()) : undefined}
+      />
+    );
+  }
+
+  const onDesk = store.journals.filter((j) => !j.data.shelved);
+  const shelf = store.journals.filter((j) => j.data.shelved);
+  const { kicker, title } = deskHeading(today);
+  const open = (j: Entry<Journal>) => setView({ kind: "edit", id: j.id });
+
   return (
-    <main className="flex min-h-dvh flex-col">
-      <header className="flex h-12 items-center justify-between border-b border-hair px-4">
+    <div className="desk flex min-h-dvh flex-col">
+      <header className="flex min-h-[52px] flex-wrap items-center gap-3.5 border-b border-ink bg-paper px-4 py-2 sm:px-7">
         <Logo />
-        <nav className="flex items-center gap-4 text-[13px]">
-          <button onClick={() => onOpenSecurity()} className="underline decoration-hair decoration-2 underline-offset-4 hover:decoration-ink">
-            {me.user.email}
-          </button>
-          <button onClick={onLogout} className="underline decoration-hair decoration-2 underline-offset-4 hover:decoration-ink">
-            Log out
-          </button>
-        </nav>
+        <Saving save={store.save} />
+        <div className="ml-auto flex flex-wrap items-center gap-2.5">
+          <ToolButton onClick={() => onOpenSecurity()} aria-label="Settings" title={me.user.email}>
+            <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden shape-rendering="crispEdges">
+              <path d="M6 0h2v2h2v1h1v1h2v2h-1v2h1v2h-2v1h-1v1H8v2H6v-2H4v-1H3v-1H1V8h1V6H1V4h2V3h1V2h2zM6 5v4h2V5z" fill="currentColor" fillRule="evenodd" />
+            </svg>
+          </ToolButton>
+          <ToolButton onClick={onLogout}>Log out</ToolButton>
+          <ToolButton primary onClick={() => setView({ kind: "new", name: "" })}>
+            New journal
+          </ToolButton>
+        </div>
       </header>
-      <section className="grid flex-1 place-items-center px-4 text-center">
-        <p className="font-mono text-[13px] text-muted">Your desk is empty.</p>
-      </section>
-    </main>
+
+      <main className="mx-auto flex w-full max-w-[1160px] flex-1 flex-col gap-10 px-5 pt-10 pb-14 sm:px-10">
+        <div>
+          <p className="mb-2 font-mono text-[13px] text-muted">{kicker}</p>
+          <h1 className="text-[34px] font-semibold tracking-[-0.025em]">{title}</h1>
+          {store.journals.length > 0 && (
+            <p className="mt-2.5 font-mono text-[13px]">
+              {onDesk.length} {onDesk.length === 1 ? "journal" : "journals"} on the desk · {shelf.length} on the shelf · encrypted on this device
+            </p>
+          )}
+        </div>
+
+        {store.journals.length === 0 ? (
+          <EmptyDesk onDaily={() => setView({ kind: "new", name: "Daily" })} onOwn={() => setView({ kind: "new", name: "" })} />
+        ) : (
+          <>
+            <section aria-labelledby="desk-h">
+              <h2 id="desk-h" className="mb-[22px] text-[15px] font-semibold">
+                On the desk
+              </h2>
+              <div className="flex flex-wrap items-end gap-x-12 gap-y-11 pb-5">
+                {onDesk.map((j) => (
+                  <DeskBook key={j.id} journal={j} pages={store.pages} today={today} onOpen={() => open(j)} />
+                ))}
+                <button
+                  type="button"
+                  onClick={() => setView({ kind: "new", name: "" })}
+                  className="mb-14 flex h-[212px] w-[150px] flex-col items-center justify-center gap-2.5 border border-dashed border-ink text-[14px] font-medium hover:bg-paper"
+                >
+                  <Plus />
+                  New journal
+                </button>
+              </div>
+            </section>
+            <Shelf journals={shelf} onOpen={open} />
+          </>
+        )}
+      </main>
+    </div>
   );
 }
+
+function DeskBook({ journal, pages, today, onOpen }: { journal: Entry<Journal>; pages: Parameters<typeof usage>[1]; today: Date; onOpen: () => void }) {
+  const j = journal.data;
+  const [w, h] = DESK_SIZE[j.size];
+  const { used, last } = usage(journal.id, pages);
+  const pct = fillPercent(used, j.pages);
+  const sub = plateLine(j);
+  return (
+    <div className="flex flex-col gap-[30px]">
+      <Book journal={j} width={w} height={h} sub={sub} label={`${j.name}, ${sub}. Change its details`} onClick={onOpen} />
+      <div className="flex flex-col gap-1.5" style={{ width: w }}>
+        <div className="flex justify-between gap-2 font-mono text-[12px]">
+          <span>{usedLine(used, j.pages)}</span>
+          <span>{lastWritten(last, today)}</span>
+        </div>
+        <div role="img" aria-label={j.pages ? `${pct} percent of the pages used` : "Endless journal"} className="h-1.5 border border-ink bg-sheet">
+          {j.pages ? (
+            <div className="h-full bg-ink" style={{ width: `${pct}%` }} />
+          ) : (
+            <div className="h-full w-full bg-[repeating-linear-gradient(90deg,var(--color-ink)_0_2px,transparent_2px_5px)]" />
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Shelf({ journals, onOpen }: { journals: Entry<Journal>[]; onOpen: (j: Entry<Journal>) => void }) {
+  return (
+    <section aria-labelledby="shelf-h" className="flex flex-col gap-3.5 border border-ink bg-paper px-5 py-[18px] shadow-[3px_3px_0_var(--color-ink)]">
+      <h2 id="shelf-h" className="flex items-center gap-2.5 text-[15px] font-semibold">
+        The shelf <span className="font-mono text-[12px] font-normal text-muted">full journals, still readable</span>
+      </h2>
+      <div className="flex items-end gap-1.5 border-b-4 border-ink px-2">
+        {journals.map((j) => (
+          <button
+            key={j.id}
+            type="button"
+            onClick={() => onOpen(j)}
+            aria-label={`${j.data.name}, volume ${j.data.volume}`}
+            className={`flex h-[120px] w-[30px] items-center justify-center border border-ink cover-${j.data.cover}`}
+          >
+            <span className="bg-sheet px-px py-1 font-mono text-[11px] [writing-mode:vertical-rl]">
+              {j.data.name} {j.data.volume}
+            </span>
+          </button>
+        ))}
+        <span className="flex-1" />
+        <span className="max-w-[200px] pb-2 text-right font-mono text-[12px]">When a journal fills up, it moves here and Volume 2 starts.</span>
+      </div>
+    </section>
+  );
+}
+
+function EmptyDesk({ onDaily, onOwn }: { onDaily: () => void; onOwn: () => void }) {
+  return (
+    <section className="flex flex-col items-center justify-center gap-[22px] py-10 text-center">
+      <div aria-hidden className="flex h-[210px] w-[150px] items-center justify-center border border-dashed border-ink">
+        <Plus size={24} />
+      </div>
+      <div className="flex max-w-[360px] flex-col gap-2">
+        <p className="text-[17px] font-semibold">Your desk is clear</p>
+        <p className="text-[13.5px] leading-[1.5]">Start with one journal. Most people pick a Daily: one page a day, whatever happened.</p>
+      </div>
+      <div className="flex flex-wrap justify-center gap-2.5">
+        <ToolButton primary onClick={onDaily}>
+          Start a Daily journal
+        </ToolButton>
+        <ToolButton onClick={onOwn}>Design my own</ToolButton>
+      </div>
+    </section>
+  );
+}
+
+function Saving({ save }: { save: SaveState }) {
+  if (save.kind === "saved") return null;
+  const text = save.kind === "saving" ? "Saving…" : save.kind === "offline" ? "Offline, will retry" : save.message;
+  return (
+    <span role="status" className={`border px-1.5 py-0.5 font-mono text-[12px] ${save.kind === "error" ? "border-ink bg-ink text-paper" : "border-hair text-muted"}`}>
+      {text}
+    </span>
+  );
+}
+
+const Plus = ({ size = 20 }: { size?: number }) => (
+  <svg width={size} height={size} viewBox="0 0 10 10" aria-hidden shape-rendering="crispEdges">
+    <path d="M4 1h2v8H4zM1 4h8v2H1z" fill="currentColor" />
+  </svg>
+);

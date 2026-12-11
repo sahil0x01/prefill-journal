@@ -177,3 +177,16 @@ export function AuthPage({ title, subtitle, children, footer, step }: { title: s
     </div>
   );
 }
+
+/** The design's small notched button, used in toolbars and headers. */
+export function ToolButton({ primary = false, className = "", ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { primary?: boolean }) {
+  const look = primary ? "bg-ink text-paper" : "bg-paper text-ink hover:bg-side";
+  return (
+    <button
+      {...rest}
+      className={`notch-sm inline-flex h-9 items-center justify-center gap-2 border border-ink px-3.5 text-[13.5px] font-medium whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-50 ${look} ${className}`}
+    />
+  );
+}
+
+export const Kbd = ({ children }: { children: ReactNode }) => <span className="kbd">{children}</span>;

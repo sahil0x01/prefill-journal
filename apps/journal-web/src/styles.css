@@ -668,3 +668,50 @@ textarea.ink::placeholder { color: var(--color-muted); opacity: 0.8; }
 }
 .turn-next { animation: turn-next 150ms steps(3) both; }
 .turn-back { animation: turn-back 150ms steps(3) both; }
+
+/* ── prints: photos, video, sound and files stuck onto a page. Always white paper, like a real print. */
+.print {
+  background: #ffffff;
+  border: 1px solid #0b0b0b;
+  box-shadow: 3px 3px 0 rgba(11, 11, 11, 0.22);
+  color: #0b0b0b;
+  z-index: 5;
+}
+.print:focus-visible, .print-picked { outline: 2px dashed var(--color-ink); outline-offset: 5px; z-index: 20; }
+.print-instant { padding: 10px 10px 40px; }
+.print-4x6 { padding: 8px; }
+.print-4x6:has(.print-caption) { padding-bottom: 30px; }
+.print-strip { padding: 8px 8px 24px; }
+.print-4x6-photo { width: 300px; height: 200px; display: block; }
+.print-4x6-photo.print-tall { width: 200px; height: 300px; }
+.print-photo { display: block; }
+.print-caption {
+  position: absolute;
+  left: 12px;
+  bottom: 11px;
+  max-width: calc(100% - 24px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  color: #0b0b0b;
+}
+.print-strip .print-caption { font-size: 10px; bottom: 6px; left: 8px; }
+.tape {
+  position: absolute;
+  top: -11px;
+  left: calc(50% - 32px);
+  width: 64px;
+  height: 20px;
+  z-index: 2;
+  transform: rotate(-5deg);
+  background: rgba(201, 197, 188, 0.85);
+  background-image: repeating-linear-gradient(90deg, rgba(11, 11, 11, 0.12) 0 1px, transparent 1px 4px);
+  border-left: 1px dashed #0b0b0b;
+  border-right: 1px dashed #0b0b0b;
+}
+.corner { position: absolute; width: 18px; height: 18px; background: #0b0b0b; z-index: 2; }
+@media (prefers-reduced-motion: reduce) {
+  .print * { transition: none !important; }
+}

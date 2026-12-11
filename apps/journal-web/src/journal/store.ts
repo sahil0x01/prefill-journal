@@ -2,8 +2,23 @@ import { useCallback, useEffect, useReducer, useRef } from "react";
 import { api, ApiError, errorMessage } from "../api";
 import { vault } from "../crypto/client";
 import { report } from "../report";
+import { fileKind, holdUrl, INLINE_BYTES, maxFileBytes, readFile, shrinkPhoto, storageInfo, uploadFile } from "./files";
 import { localDay } from "./look";
-import { isContent, isJournal, isPage, type Content, type Entry, type Journal, type Page, type Pen } from "./types";
+import {
+  isContent,
+  isFile,
+  isJournal,
+  isPage,
+  MAX_PRINTS,
+  type Content,
+  type Entry,
+  type FileRec,
+  type Journal,
+  type Page,
+  type Pen,
+  type Print,
+  type Stroke,
+} from "./types";
 
 export type Status = "loading" | "ready" | "error";
 /** `error` carries a message; `offline` means the write is waiting to retry. */
@@ -12,6 +27,24 @@ export type SaveState = { kind: "saved" } | { kind: "saving" } | { kind: "offlin
 const SAVE_DELAY_MS = 600;
 const RETRY_MS = 5000;
 const POLL_MS = 15000;
+
+/** Files whose stored bytes still have to be deleted, kept across reloads until the bucket says yes. */
+const PENDING_BLOBS = "prefill-journal-blobs-to-free";
+const pendingBlobs = (): string[] => {
+  try {
+    return JSON.parse(localStorage.getItem(PENDING_BLOBS) ?? "[]");
+  } catch {
+    return [];
+  }
+};
+const remember = (id: string) => localStorage.setItem(PENDING_BLOBS, JSON.stringify([...new Set([...pendingBlobs(), id])]));
+const forget = (id: string) => localStorage.setItem(PENDING_BLOBS, JSON.stringify(pendingBlobs().filter((x) => x !== id)));
+
+/** How far a new print has developed: 0 blank while it encrypts, 1 faint while it uploads, 2 nearly there. Absent once done. */
+export type Developing = 0 | 1 | 2;
+
+/** What can go wrong adding a file, said to the person. */
+export type AddProblem = { name: string; why: string };
 
 /** What a new journal starts as; the form changes what the person picks. */
 export const NEW_JOURNAL: Omit<Journal, "created"> = {
@@ -52,6 +85,9 @@ export function useJournals() {
   const chains = useRef(new Map<string, Promise<void>>());
   const cursor = useRef(0);
   const reportedOpen = useRef(false);
+  const developing = useRef(new Map<string, Developing>());
+  /** The last refusal for a record that the server won't take as it is (out of storage…). */
+  const refused = useRef(new Map<string, unknown>());
   const touch = () => bump();
 
   /** Pull everything after the cursor. `force` applies the server's copy even over unsaved edits. */
@@ -91,7 +127,11 @@ export function useJournals() {
     let stopped = false;
     const sync = () => pull().catch(() => {});
     pull().then(
-      () => !stopped && setState({ status: "ready" }),
+      () => {
+        if (stopped) return;
+        setState({ status: "ready" });
+        for (const id of pendingBlobs()) void freeBlob(id);
+      },
       (e) => !stopped && setState({ status: "error", error: errorMessage(e) }),
     );
     const timer = setInterval(sync, POLL_MS);
@@ -145,6 +185,7 @@ export function useJournals() {
         setState({ save: { kind: "saved" } });
       } else if (e instanceof ApiError && e.status !== 0 && e.status < 500) {
         // Refused for good (out of storage, unverified…): keep the change, say why, don't hammer.
+        refused.current.set(id, e);
         setState({ save: { kind: "error", message: errorMessage(e) } });
       } else {
         setState({ save: { kind: "offline" } });
@@ -209,13 +250,105 @@ export function useJournals() {
   }
 
   /** Write a day's page: the first change makes the page, later ones edit it. */
-  function writePage(journal: string, day: string, patch: { body?: string; pen?: Pen }): string {
+  function writePage(journal: string, day: string, patch: { body?: string; pen?: Pen; prints?: Print[]; doodle?: Stroke[] }): string {
     const have = [...entries.current.values()].find((e): e is Entry<Page> => isPage(e) && e.data.journal === journal && e.data.day === day);
     if (have) {
       edit<Page>(have.id, (p) => ({ ...p, ...patch, updated: Date.now() }));
       return have.id;
     }
-    return create({ type: "page", journal, day, body: patch.body ?? "", pen: patch.pen, created: Date.now(), updated: Date.now() });
+    return create({ type: "page", journal, day, body: "", ...patch, created: Date.now(), updated: Date.now() });
+  }
+
+  const pageFor = (journal: string, day: string) =>
+    [...entries.current.values()].find((e): e is Entry<Page> => isPage(e) && e.data.journal === journal && e.data.day === day);
+
+  /** Change the prints on a day's page. */
+  function setPrints(journal: string, day: string, change: (prints: Print[]) => Print[]) {
+    writePage(journal, day, { prints: change(pageFor(journal, day)?.data.prints ?? []) });
+  }
+
+  /**
+   * Stick files onto a day's page. Each one is encrypted here, then kept as a record of its own
+   * (small ones) or in object storage (big ones), and its print develops while that happens.
+   * Photos bigger than the size a page needs are resized first. Returns what couldn't be added.
+   */
+  async function addFiles(journal: string, day: string, files: File[], pageWidth = 600): Promise<AddProblem[]> {
+    const j = entries.current.get(journal);
+    if (!j || !isJournal(j)) return [];
+    const problems: AddProblem[] = [];
+    const room = MAX_PRINTS - (pageFor(journal, day)?.data.prints?.length ?? 0);
+    if (files.length > room) {
+      for (const f of files.slice(Math.max(room, 0))) problems.push({ name: f.name || "file", why: `A page holds ${MAX_PRINTS} prints.` });
+      files = files.slice(0, Math.max(room, 0));
+    }
+    const max = await maxFileBytes();
+    const external = (await storageInfo()).enabled;
+    const style = j.data.printStyle ?? "instant";
+    const stick = j.data.stick ?? "tape";
+    await Promise.all(
+      files.map(async (picked) => {
+        const name = picked.name || "file";
+        const f = await shrinkPhoto(picked);
+        if (f.size === 0) return problems.push({ name, why: "It's empty." });
+        if (f.size > max) return problems.push({ name, why: `It's over ${Math.round(max / 1024 / 1024)} MB.` });
+        const id = crypto.randomUUID();
+        if (fileKind(f.type, f.name) === "image") holdUrl(id, f);
+        // The print goes on the page straight away, blank, and develops as the file is kept.
+        const placed = pageFor(journal, day)?.data.prints ?? [];
+        const n = placed.length;
+        const x = Math.min(0.62, Math.max(0.04, 0.5 - (180 / pageWidth) * 0.5 + (n % 2 ? 0.22 : -0.18)));
+        developing.current.set(id, 0);
+        setPrints(journal, day, (ps) => [...ps, { file: id, style, stick, x, y: 96 + Math.floor(n / 2) * 250 + (n % 2) * 40, tilt: n % 2 ? 2.5 : -2 }]);
+        try {
+          if (f.size > INLINE_BYTES && external) {
+            await uploadFile(id, f, (step) => (developing.current.set(id, step), touch()));
+            create({ type: "file", name: f.name || name, mime: f.type || "application/octet-stream", size: f.size, data: "", ext: true, created: Date.now() }, id);
+          } else {
+            const rec = await readFile(f);
+            if (!rec) throw new ApiError("invalid_blob", 400);
+            developing.current.set(id, 1);
+            touch();
+            create({ ...rec, created: Date.now() }, id);
+            await chains.current.get(id);
+            const no = refused.current.get(id);
+            if (no) {
+              refused.current.delete(id);
+              entries.current.delete(id);
+              dirty.current.delete(id);
+              setState({ save: dirty.current.size ? { kind: "saving" } : { kind: "saved" } });
+              throw no;
+            }
+          }
+          developing.current.delete(id);
+          touch();
+        } catch (e) {
+          developing.current.delete(id);
+          if (f.size > INLINE_BYTES && external) void api.deleteBlob(id).catch(() => {}); // free room reserved by a half-done upload
+          if (!(e instanceof ApiError && e.status !== 0 && e.status < 500)) void report("upload", e, { size: f.size > 50 << 20 ? ">50MB" : f.size > 10 << 20 ? ">10MB" : "<=10MB" });
+          setPrints(journal, day, (ps) => ps.filter((p) => p.file !== id));
+          problems.push({ name, why: errorMessage(e) });
+        }
+      }),
+    );
+    return problems;
+  }
+
+  /** Take a print off a page. Its file goes too, unless another copy of the page still shows it. */
+  function removePrint(journal: string, day: string, file: string) {
+    setPrints(journal, day, (ps) => ps.filter((p) => p.file !== file));
+    const used = [...entries.current.values()].some((e) => isPage(e) && e.data.prints?.some((p) => p.file === file));
+    if (!used) void remove([file]);
+  }
+
+  /** Give a deleted file's room back. If the bucket can't be reached it is remembered and retried. */
+  async function freeBlob(id: string) {
+    try {
+      await api.deleteBlob(id);
+      forget(id);
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 404) forget(id);
+      else remember(id);
+    }
   }
 
   /** Delete records. Never-saved ones just disappear. */
@@ -227,9 +360,14 @@ export function useJournals() {
       dirty.current.delete(id);
       entries.current.delete(id);
       touch();
-      if (!entry || entry.version === 0) continue;
+      const external = !!entry && isFile(entry) && !!entry.data.ext;
+      if (!entry || entry.version === 0) {
+        if (external) void freeBlob(id);
+        continue;
+      }
       try {
         await api.deleteRecord(id, entry.version);
+        if (external) void freeBlob(id);
       } catch (e) {
         setState({ save: { kind: "error", message: errorMessage(e) } });
         await pull().catch(() => {}); // put back whatever the server still has
@@ -238,16 +376,24 @@ export function useJournals() {
   }
 
   /** A journal and every page in it. */
-  const removeJournal = (id: string) => remove([id, ...[...entries.current.values()].filter((e) => isPage(e) && e.data.journal === id).map((e) => e.id)]);
+  const removeJournal = (id: string) => {
+    const pages = [...entries.current.values()].filter((e): e is Entry<Page> => isPage(e) && e.data.journal === id);
+    const files = pages.flatMap((p) => p.data.prints?.map((x) => x.file) ?? []);
+    return remove([id, ...pages.map((p) => p.id), ...files]);
+  };
 
   const all = [...entries.current.values()];
   const journals = all.filter(isJournal).sort((a, b) => a.data.created - b.data.created);
   const pages: Entry<Page>[] = all.filter(isPage);
+  const files = new Map(all.filter(isFile).map((e) => [e.id, e as Entry<FileRec>]));
 
   return {
     ...state,
     journals,
     pages,
+    files,
+    /** How far each new print has developed, by file id. */
+    developing: developing.current,
     retry: () => {
       setState({ status: "loading" });
       pull().then(
@@ -259,6 +405,9 @@ export function useJournals() {
     editJournal,
     openForToday,
     writePage,
+    setPrints,
+    addFiles,
+    removePrint,
     removeJournal,
   };
 }

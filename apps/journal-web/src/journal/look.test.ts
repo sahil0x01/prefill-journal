@@ -61,6 +61,10 @@ test("month grid starts on Monday and shows six weeks", () => {
   assert.equal(g.length, 42);
   assert.equal(g[0], "2026-11-30"); // 1 Dec 2026 is a Tuesday
   assert.equal(g[1], "2026-12-01");
+  const sun = monthGrid(new Date(2026, 11, 1), "sunday");
+  assert.equal(sun[0], "2026-11-29");
+  assert.equal(sun[2], "2026-12-01");
+  assert.equal(monthGrid(new Date(2026, 10, 1), "sunday")[0], "2026-11-01"); // 1 Nov 2026 is a Sunday
 });
 
 test("dates typed into search", () => {

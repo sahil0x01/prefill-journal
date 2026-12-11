@@ -130,10 +130,10 @@ export const MONTH_NAMES = MONTHS;
 /** "December 2026" */
 export const monthTitle = (d: Date) => `${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
 
-/** The 42 days (six Monday-first weeks) a month grid shows, as YYYY-MM-DD. */
-export function monthGrid(month: Date): string[] {
+/** The 42 days (six weeks, starting Monday or Sunday) a month grid shows, as YYYY-MM-DD. */
+export function monthGrid(month: Date, weekStart: "monday" | "sunday" = "monday"): string[] {
   const first = new Date(month.getFullYear(), month.getMonth(), 1);
-  const back = (first.getDay() + 6) % 7;
+  const back = weekStart === "sunday" ? first.getDay() : (first.getDay() + 6) % 7;
   return Array.from({ length: 42 }, (_, i) => localDay(new Date(first.getFullYear(), first.getMonth(), 1 - back + i)));
 }
 

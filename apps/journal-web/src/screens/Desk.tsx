@@ -10,19 +10,34 @@ import { Calendar, OnThisDay } from "./Calendar";
 import { JournalForm, type JournalPick } from "./JournalForm";
 import { BottomBar, TopBar, type Tab } from "./Nav";
 import { Search } from "./Search";
-import { Spread } from "./Spread";
+import { Settings } from "./Settings";
+import { ribbonDay, Spread } from "./Spread";
 
 type View =
   | { kind: "desk" }
   | { kind: "calendar"; focus?: string }
   | { kind: "new"; name: string }
   | { kind: "open"; id: string; day?: string; from?: "desk" | "calendar" }
-  | { kind: "edit"; id: string; from: "desk" | "open" };
+  | { kind: "edit"; id: string; from: "desk" | "open" }
+  | { kind: "settings" };
 
 /** Home once signed in and unlocked: the journals in use on the desk, full ones on the shelf. */
-export function Desk({ me, onLogout, onOpenSecurity }: { me: Me; onLogout: () => void; onOpenSecurity: (section?: string) => void }) {
+export function Desk({
+  me,
+  onLogout,
+  onLock,
+  onOpenSecurity,
+  startIn = "desk",
+}: {
+  me: Me;
+  onLogout: () => void;
+  onLock: () => void;
+  onOpenSecurity: (section?: string, from?: "desk" | "settings") => void;
+  startIn?: "desk" | "settings";
+}) {
   const store = useJournals();
-  const [view, setView] = useState<View>({ kind: "desk" });
+  useSettingsEffects(store, onLock);
+  const [view, setView] = useState<View>({ kind: startIn });
   const [searching, setSearching] = useState(false);
   const [today, setToday] = useState(() => new Date());
   const phone = usePhone();
@@ -67,7 +82,8 @@ export function Desk({ me, onLogout, onOpenSecurity }: { me: Me; onLogout: () =>
 
   const toDesk = () => setView({ kind: "desk" });
   /** Open a journal on today's page; a full one moves to the shelf and its next volume opens. */
-  const openToday = (id: string) => setView({ kind: "open", id: store.openForToday(id, today) });
+  const openToday = (id: string) =>
+    store.settings.openOn === "ribbon" && ribbonDay(id) ? setView({ kind: "open", id, day: ribbonDay(id) }) : setView({ kind: "open", id: store.openForToday(id, today) });
   /** Open a journal on a given day, from the calendar or search. */
   const openDay = (id: string, day: string, from: "desk" | "calendar" = "desk") => (setSearching(false), setView({ kind: "open", id, day, from }));
   const search = searching && <Search store={store} today={today} onClose={() => setSearching(false)} onOpen={(id, day) => openDay(id, day, view.kind === "calendar" ? "calendar" : "desk")} onGoto={(day) => (setSearching(false), setView({ kind: "calendar", focus: day }))} />;
@@ -90,7 +106,8 @@ export function Desk({ me, onLogout, onOpenSecurity }: { me: Me; onLogout: () =>
   const editing = view.kind === "edit" ? store.journals.find((j) => j.id === view.id) : undefined;
   if (view.kind === "new" || editing) {
     const back = () => (view.kind === "edit" && view.from === "open" ? setView({ kind: "open", id: view.id }) : toDesk());
-    const start: JournalPick = editing ? editing.data : { ...NEW_JOURNAL, name: view.kind === "new" ? view.name : "" };
+    const { pages, prompts, colour } = store.settings;
+    const start: JournalPick = editing ? editing.data : { ...NEW_JOURNAL, pages, prompts, colour, name: view.kind === "new" ? view.name : "" };
     return (
       <JournalForm
         key={editing?.id ?? "new"}
@@ -108,6 +125,8 @@ export function Desk({ me, onLogout, onOpenSecurity }: { me: Me; onLogout: () =>
     );
   }
 
+  if (view.kind === "settings") return <Settings me={me} store={store} onBack={toDesk} onAccount={(section) => onOpenSecurity(section, "settings")} />;
+
   const onDesk = store.journals.filter((j) => !j.data.shelved);
   const shelf = store.journals.filter((j) => j.data.shelved);
   const { kicker, title } = deskHeading(today);
@@ -118,7 +137,7 @@ export function Desk({ me, onLogout, onOpenSecurity }: { me: Me; onLogout: () =>
   const open = (j: Entry<Journal>) => (j.data.shelved ? setView({ kind: "open", id: j.id }) : openToday(j.id));
   const tab: Tab = view.kind === "calendar" ? "calendar" : "desk";
   const onTab = (t: Tab) => {
-    if (t === "settings") return onOpenSecurity();
+    if (t === "settings") return setView({ kind: "settings" });
     if (t === "search") return setSearching(true);
     setSearching(false);
     setView(t === "calendar" ? { kind: "calendar" } : { kind: "desk" });
@@ -127,7 +146,7 @@ export function Desk({ me, onLogout, onOpenSecurity }: { me: Me; onLogout: () =>
     const j = store.journals.find((x) => x.id === p.data.journal)?.data;
     return j ? `${j.name || "Untitled"}${j.volume > 1 ? ` ${j.volume}` : ""}` : "";
   };
-  const memories = onThisDay(store.pages, today).slice(0, 2);
+  const memories = store.settings.onThisDay ? onThisDay(store.pages, today).slice(0, 2) : [];
 
   const bar = (
     <TopBar tab={searching ? "search" : tab} onTab={onTab} note={<Saving save={store.save} />}>
@@ -293,3 +312,52 @@ const Plus = ({ size = 20 }: { size?: number }) => (
     <path d="M4 1h2v8H4zM1 4h8v2H1z" fill="currentColor" />
   </svg>
 );
+
+/**
+ * The settings that act on the whole app: text size, motion and desk surface as attributes on
+ * the page, the page hidden while the window is in the background, and locking after a while
+ * without use (unsaved changes are saved first, then the keys leave memory).
+ */
+function useSettingsEffects(store: ReturnType<typeof useJournals>, onLock: () => void) {
+  const { textSize, motion, desk, hideOnBlur, lockAfter } = store.settings;
+  useEffect(() => {
+    const root = document.documentElement;
+    root.dataset.text = textSize;
+    root.dataset.motion = motion ? "on" : "off";
+    root.dataset.desk = desk;
+  }, [textSize, motion, desk]);
+
+  useEffect(() => {
+    if (!hideOnBlur) return;
+    const hide = () => document.body.classList.add("hidden-page");
+    const show = () => document.body.classList.remove("hidden-page");
+    addEventListener("blur", hide);
+    addEventListener("focus", show);
+    return () => {
+      removeEventListener("blur", hide);
+      removeEventListener("focus", show);
+      show();
+    };
+  }, [hideOnBlur]);
+
+  const flush = useRef(store.flushAll);
+  flush.current = store.flushAll;
+  const lock = useRef(onLock);
+  lock.current = onLock;
+  useEffect(() => {
+    if (!lockAfter) return;
+    let last = Date.now();
+    const seen = () => (last = Date.now());
+    const events = ["pointerdown", "keydown", "wheel", "touchstart"] as const;
+    for (const e of events) addEventListener(e, seen, { passive: true });
+    const timer = setInterval(() => {
+      if (Date.now() - last < lockAfter * 60_000) return;
+      clearInterval(timer);
+      void flush.current().finally(() => lock.current());
+    }, 15_000);
+    return () => {
+      clearInterval(timer);
+      for (const e of events) removeEventListener(e, seen);
+    };
+  }, [lockAfter]);
+}

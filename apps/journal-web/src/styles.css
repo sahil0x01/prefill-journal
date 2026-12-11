@@ -715,3 +715,14 @@ textarea.ink::placeholder { color: var(--color-muted); opacity: 0.8; }
 @media (prefers-reduced-motion: reduce) {
   .print * { transition: none !important; }
 }
+
+/* ── Journal settings that change the look */
+html[data-text="small"] .ink-fountain { font-size: 17px; }
+html[data-text="small"] :is(.ink-ballpoint, .ink-pencil, .ink-highlighter) { font-size: 14.5px; }
+html[data-text="small"] .ink-typewriter { font-size: 13.5px; }
+html[data-text="large"] .ink-fountain { font-size: 21.5px; }
+html[data-text="large"] :is(.ink-ballpoint, .ink-pencil, .ink-highlighter) { font-size: 18px; }
+html[data-text="large"] .ink-typewriter { font-size: 17px; }
+html[data-motion="off"] :is(.spread-open, .turn-next, .turn-back) { animation: none !important; }
+html[data-desk="plain"] .desk { background-image: none; }
+.hidden-page main .sheet { filter: blur(14px); }

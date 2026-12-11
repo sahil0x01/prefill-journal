@@ -79,7 +79,52 @@ export type Stroke = { w: number; pts: number[] };
 /** A file's bytes: inline as base64, or (`ext`) encrypted in object storage under the record's own id. */
 export type FileRec = { type: "file"; name: string; mime: string; size: number; data: string; ext?: boolean; created: number };
 
-export type Content = Journal | Page | FileRec;
+export const TEXT_SIZES = ["small", "medium", "large"] as const;
+export const LOCK_MINUTES = [5, 15, 60, 0] as const;
+
+/**
+ * How Journal behaves, the same on every device. The newest copy wins if two devices made one.
+ * `pages`, `prompts` and `colour` are what a new journal starts with; each journal can differ.
+ */
+export type Settings = {
+  type: "settings";
+  /** What opening a journal shows: today's page, or the page the ribbon was left at. */
+  openOn: "today" | "ribbon";
+  pages: PageCount;
+  prompts: boolean;
+  onThisDay: boolean;
+  weekStart: "monday" | "sunday";
+  pen: Pen;
+  textSize: (typeof TEXT_SIZES)[number];
+  colour: boolean;
+  /** Cover swing, page turns. Off by itself when the system asks for less motion. */
+  motion: boolean;
+  desk: "dotted" | "plain";
+  /** Minutes without use before journals lock and keys leave memory. 0 never. */
+  lockAfter: (typeof LOCK_MINUTES)[number];
+  /** Blur the open page when the window loses focus. */
+  hideOnBlur: boolean;
+  updated: number;
+};
+
+export const DEFAULT_SETTINGS: Settings = {
+  type: "settings",
+  openOn: "today",
+  pages: 192,
+  prompts: false,
+  onThisDay: true,
+  weekStart: "monday",
+  pen: "fountain",
+  textSize: "medium",
+  colour: false,
+  motion: true,
+  desk: "dotted",
+  lockAfter: 15,
+  hideOnBlur: false,
+  updated: 0,
+};
+
+export type Content = Journal | Page | FileRec | Settings;
 
 /** A decrypted record plus the version the server last confirmed. */
 export type Entry<T extends Content = Content> = { id: string; version: number; data: T };
@@ -87,6 +132,7 @@ export type Entry<T extends Content = Content> = { id: string; version: number; 
 export const isJournal = (e: Entry): e is Entry<Journal> => e.data.type === "journal";
 export const isPage = (e: Entry): e is Entry<Page> => e.data.type === "page";
 export const isFile = (e: Entry): e is Entry<FileRec> => e.data.type === "file";
+export const isSettings = (e: Entry): e is Entry<Settings> => e.data.type === "settings";
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -111,6 +157,8 @@ export function isContent(value: unknown): value is Content {
       (v.prints === undefined || (Array.isArray(v.prints) && v.prints.every(isPrint))) &&
       (v.doodle === undefined || (Array.isArray(v.doodle) && v.doodle.every(isStroke)))
     );
+  // Unknown or missing settings fall back to the defaults when read, so any object will do.
+  if (v.type === "settings") return typeof v.updated === "number";
   if (v.type === "file")
     return typeof v.name === "string" && typeof v.mime === "string" && typeof v.size === "number" && typeof v.data === "string";
   return false;

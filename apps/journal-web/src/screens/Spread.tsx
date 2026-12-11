@@ -8,6 +8,26 @@ import { Kbd, ToolButton } from "../ui";
 import { DoodleLayer, type DrawTool } from "./Doodle";
 import { PrintLayer } from "./Prints";
 
+const RIBBON = "prefill-journal-ribbon";
+
+/** The page a journal was last left open at on this device, for "Open on: Ribbon page". */
+export function ribbonDay(journal: string): string | undefined {
+  try {
+    return (JSON.parse(localStorage.getItem(RIBBON) ?? "{}") as Record<string, string>)[journal];
+  } catch {
+    return undefined;
+  }
+}
+
+function keepRibbon(journal: string, day: string) {
+  try {
+    const all = JSON.parse(localStorage.getItem(RIBBON) ?? "{}") as Record<string, string>;
+    localStorage.setItem(RIBBON, JSON.stringify({ ...all, [journal]: day }));
+  } catch {
+    /* storage blocked: the ribbon just isn't remembered */
+  }
+}
+
 /**
  * An open journal: two pages side by side, today's on the right. Arrow keys turn pages,
  * 1 to 5 pick a pen, D doodles, E erases, P adds a photo or file, Esc closes. On a phone, or a
@@ -49,7 +69,10 @@ export function Spread({ store, id, startDay, onClose, onDetails }: { store: Jou
   const right = days[index];
   const left = days[index - 1];
   const rightPages = byDay(right);
-  const latestPen = [...mine].sort((a, b) => b.data.updated - a.data.updated)[0]?.data.pen ?? "fountain";
+  useEffect(() => {
+    if (right) keepRibbon(id, right);
+  }, [id, right]);
+  const latestPen = [...mine].sort((a, b) => b.data.updated - a.data.updated)[0]?.data.pen ?? store.settings.pen;
   const [draftPen, setDraftPen] = useState<Pen>(latestPen);
   const pen: Pen = rightPages[0]?.data.pen ?? draftPen;
   const canWrite = writable && !!right;

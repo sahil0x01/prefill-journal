@@ -9,6 +9,8 @@ import {
   isFile,
   isJournal,
   isPage,
+  isSettings,
+  DEFAULT_SETTINGS,
   MAX_PRINTS,
   type Content,
   type Entry,
@@ -17,6 +19,7 @@ import {
   type Page,
   type Pen,
   type Print,
+  type Settings,
   type Stroke,
 } from "./types";
 
@@ -151,8 +154,8 @@ export function useJournals() {
   async function conflict(id: string, mine: Content) {
     await pull(id); // adopt what the other device saved
     const theirs = entries.current.get(id);
-    if (mine.type === "journal" && theirs && isJournal(theirs)) {
-      theirs.data = { ...theirs.data, ...mine };
+    if ((mine.type === "journal" || mine.type === "settings") && theirs && theirs.data.type === mine.type) {
+      theirs.data = { ...theirs.data, ...mine } as Content;
       dirty.current.set(id, theirs.data);
       schedule(id);
     } else if (mine.type === "page") {
@@ -386,12 +389,29 @@ export function useJournals() {
   const journals = all.filter(isJournal).sort((a, b) => a.data.created - b.data.created);
   const pages: Entry<Page>[] = all.filter(isPage);
   const files = new Map(all.filter(isFile).map((e) => [e.id, e as Entry<FileRec>]));
+  const settingsEntry = all.filter(isSettings).sort((a, b) => b.data.updated - a.data.updated)[0];
+  const settings: Settings = { ...DEFAULT_SETTINGS, ...settingsEntry?.data };
+
+  /** Change a setting. The first change makes the settings record. */
+  function saveSettings(patch: Partial<Omit<Settings, "type" | "updated">>) {
+    if (settingsEntry) edit<Settings>(settingsEntry.id, (s) => ({ ...DEFAULT_SETTINGS, ...s, ...patch, updated: Date.now() }));
+    else create({ ...DEFAULT_SETTINGS, ...patch, updated: Date.now() });
+  }
+
+  /** Save every waiting change now, before the keys leave memory. */
+  async function flushAll() {
+    for (const id of dirty.current.keys()) clearTimeout(timers.current.get(id));
+    await Promise.all([...dirty.current.keys()].map((id) => flush(id)));
+  }
 
   return {
     ...state,
     journals,
     pages,
     files,
+    settings,
+    saveSettings,
+    flushAll,
     /** How far each new print has developed, by file id. */
     developing: developing.current,
     retry: () => {

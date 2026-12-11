@@ -24,6 +24,7 @@ export function seriesList(journals: Entry<Journal>[]): { key: string; name: str
  */
 export function Calendar({ store, today, focus, onOpen }: { store: Journals; today: Date; focus?: string; onOpen: (journal: string, day: string) => void }) {
   const todayKey = localDay(today);
+  const weekStart = store.settings.weekStart;
   const [filter, setFilter] = useState<string>("all");
   const [mode, setMode] = useState<"month" | "year">("month");
   const [selected, setSelected] = useState(focus ?? todayKey);
@@ -112,9 +113,9 @@ export function Calendar({ store, today, focus, onOpen }: { store: Journals; tod
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
         <div className="flex flex-col gap-5">
           {mode === "month" ? (
-            <MonthGrid month={month} today={todayKey} selected={selected} byDay={byDay} onPick={pick} />
+            <MonthGrid month={month} today={todayKey} selected={selected} byDay={byDay} weekStart={weekStart} onPick={pick} />
           ) : (
-            <YearGrid year={month.getFullYear()} today={todayKey} byDay={byDay} onPick={(d) => (pick(d), setMode("month"))} />
+            <YearGrid year={month.getFullYear()} today={todayKey} byDay={byDay} weekStart={weekStart} onPick={(d) => (pick(d), setMode("month"))} />
           )}
           {mode === "year" && (
             <p className="font-mono text-[12px] text-muted">
@@ -168,13 +169,27 @@ export function Calendar({ store, today, focus, onOpen }: { store: Journals; tod
   );
 }
 
-function MonthGrid({ month, today, selected, byDay, onPick }: { month: Date; today: string; selected: string; byDay: Map<string, Entry<Page>[]>; onPick: (day: string) => void }) {
-  const days = monthGrid(month);
+function MonthGrid({
+  month,
+  today,
+  selected,
+  byDay,
+  weekStart,
+  onPick,
+}: {
+  month: Date;
+  today: string;
+  selected: string;
+  byDay: Map<string, Entry<Page>[]>;
+  weekStart: "monday" | "sunday";
+  onPick: (day: string) => void;
+}) {
+  const days = monthGrid(month, weekStart);
   const key = localDay(month).slice(0, 7);
   return (
     <div role="grid" aria-label={monthTitle(month)} className="border border-ink bg-sheet">
       <div role="row" className="grid grid-cols-7 border-b border-ink font-mono text-[11.5px] text-muted">
-        {["M", "T", "W", "T", "F", "S", "S"].map((d, i) => (
+        {(weekStart === "sunday" ? ["S", "M", "T", "W", "T", "F", "S"] : ["M", "T", "W", "T", "F", "S", "S"]).map((d, i) => (
           <span key={i} role="columnheader" className="py-1.5 text-center">
             {d}
           </span>
@@ -206,13 +221,25 @@ function MonthGrid({ month, today, selected, byDay, onPick }: { month: Date; tod
   );
 }
 
-function YearGrid({ year, today, byDay, onPick }: { year: number; today: string; byDay: Map<string, Entry<Page>[]>; onPick: (day: string) => void }) {
+function YearGrid({
+  year,
+  today,
+  byDay,
+  weekStart,
+  onPick,
+}: {
+  year: number;
+  today: string;
+  byDay: Map<string, Entry<Page>[]>;
+  weekStart: "monday" | "sunday";
+  onPick: (day: string) => void;
+}) {
   return (
     <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
       {MONTH_NAMES.map((name, m) => {
         const first = new Date(year, m, 1);
         const key = localDay(first).slice(0, 7);
-        const cells = monthGrid(first);
+        const cells = monthGrid(first, weekStart);
         const last = cells.reduce((at, d, i) => (d.startsWith(key) ? i : at), 0);
         return (
           <div key={name} className="border border-hair bg-sheet p-2.5">

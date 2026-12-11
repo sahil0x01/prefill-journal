@@ -39,6 +39,12 @@ function Main() {
   const returned = new URLSearchParams(location.search).get("billing");
   const [view, setView] = useState<"home" | "security">(returned ? "security" : "home");
   const [section, setSection] = useState<string | undefined>(returned ? "plan" : undefined);
+  /** Where "back" from the account screen goes: the desk, or Journal's settings it was opened from. */
+  const [backTo, setBackTo] = useState<"desk" | "settings">("desk");
+  // The desk reads it once when it opens; after that a later visit (say, after unlocking) starts on the desk.
+  useEffect(() => {
+    if (view === "home") setBackTo("desk");
+  }, [view]);
 
   useEffect(() => {
     const onPop = () => setPage(pageFromPath());
@@ -131,7 +137,13 @@ function Main() {
         return <Security me={me} section={section} onBack={() => setView("home")} onChanged={(latest) => setState({ kind: "ready", me: latest })} onSignedOut={logout} />;
       }
       return me.user.email_verified ? (
-        <Desk me={me} onLogout={logout} onOpenSecurity={(to) => (setSection(to), setView("security"))} />
+        <Desk
+          me={me}
+          onLogout={logout}
+          onLock={() => void vault.lock().then(() => setState({ kind: "locked", me }))}
+          startIn={backTo}
+          onOpenSecurity={(to, from = "desk") => (setSection(to), setBackTo(from), setView("security"))}
+        />
       ) : (
         <VerifyEmail me={me} onVerified={(latest) => setState({ kind: "ready", me: latest })} onLogout={logout} />
       );

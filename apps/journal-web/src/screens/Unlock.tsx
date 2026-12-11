@@ -33,6 +33,7 @@ export function Unlock({ me, onDone, onLogout }: { me: Me; onDone: () => void; o
 
   return (
     <AuthPage
+      step={2}
       title="Unlock your journals"
       subtitle={
         <>

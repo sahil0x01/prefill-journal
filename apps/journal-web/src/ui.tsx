@@ -20,13 +20,25 @@ export function Loading({ label }: { label: string }) {
   );
 }
 
-/** `tagClass` lets a narrow place hide the "Journal" tag. */
-export function Logo({ tagClass = "" }: { tagClass?: string }) {
+/** The journal mark: a ruled page with a spine and a ribbon, drawn on an 11px grid. */
+export function Mark({ size = 22, inverted = false }: { size?: number; inverted?: boolean }) {
+  const [ground, ink] = inverted ? ["var(--color-paper)", "var(--color-ink)"] : ["var(--color-ink)", "var(--color-paper)"];
   return (
-    <span className="flex min-w-0 items-center gap-2">
-      <img src="/favicon.svg" alt="" width={20} height={20} className="[image-rendering:pixelated]" />
-      <span className="text-[16px] font-semibold tracking-tight">prefill</span>
-      <span className={`font-mono text-[12px] text-muted ${tagClass}`}>Journal</span>
+    <svg width={size} height={size} viewBox="0 0 11 11" aria-hidden shapeRendering="crispEdges" className="flex-none">
+      <path d="M0 0h11v11H0z" fill={ground} />
+      <path d="M2 1h1v9H2zM4 2h5v1H4zM4 4h5v1H4zM4 6h3v1H4zM6 8h1v3H6z" fill={ink} />
+    </svg>
+  );
+}
+
+/** `tagClass` lets a narrow place hide the word "journal". */
+export function Logo({ tagClass = "", inverted = false }: { tagClass?: string; inverted?: boolean }) {
+  return (
+    <span className="flex min-w-0 items-center gap-2.5">
+      <Mark inverted={inverted} />
+      <span className="text-[15px] font-semibold tracking-tight">
+        prefill<span className={tagClass}> journal</span>
+      </span>
     </span>
   );
 }
@@ -102,24 +114,66 @@ export function FormError({ children }: { children: ReactNode }) {
   );
 }
 
-/** Centered page for the signed-out screens. */
-export function AuthPage({ title, subtitle, children, footer }: { title: string; subtitle?: ReactNode; children: ReactNode; footer?: ReactNode }) {
+/** A closed journal with a strap and a clasp, drawn in pixels: the picture beside the signed-out screens. */
+function ClosedJournal() {
   return (
-    <main className="grid min-h-dvh place-items-center px-4 py-12">
-      <div className="enter w-full max-w-[420px] [--enter-y:8px]">
-        <div className="mb-8 flex justify-center">
-          <Logo />
+    <div role="img" aria-label="A closed journal with a strap and a clasp" className="relative h-[330px] w-[240px] border border-paper bg-paper bg-[repeating-linear-gradient(0deg,rgb(11_11_11/.5)_0_1px,transparent_1px_3px),repeating-linear-gradient(90deg,rgb(11_11_11/.5)_0_1px,transparent_1px_3px)] shadow-[3px_3px_0_var(--color-ink),4px_4px_0_var(--color-paper),7px_7px_0_var(--color-ink),8px_8px_0_var(--color-paper)]">
+      <span className="absolute inset-y-0 left-0 w-[18px] bg-ink" />
+      <span className="absolute top-[140px] -right-3 h-[46px] w-[72px] border border-paper bg-ink" />
+      <span className="absolute top-[152px] right-[14px] h-[22px] w-5 border-2 border-ink bg-paper" />
+      <span className="absolute top-[159px] right-[21px] h-2 w-1.5 bg-ink" />
+    </div>
+  );
+}
+
+/** "1 Sign in · 2 Unlock": where the person is in getting to their journals. */
+function Steps({ at }: { at: 1 | 2 }) {
+  const step = (n: 1 | 2, label: string) => (
+    <span className="flex items-center gap-2.5 text-[13px]" aria-current={n === at ? "step" : undefined}>
+      <b className={`inline-flex size-[22px] items-center justify-center border border-ink font-mono text-[12px] font-medium ${n === at ? "bg-ink text-paper" : ""}`}>{n}</b>
+      {label}
+    </span>
+  );
+  return (
+    <div className="mb-6 flex gap-[18px]" aria-label="Steps">
+      {step(1, "Sign in")}
+      {step(2, "Unlock")}
+    </div>
+  );
+}
+
+/**
+ * The signed-out screens: a dark panel with a closed journal on the left (wide screens only), and
+ * the form on paper to the right. `step` shows the sign in / unlock steps above the title.
+ */
+export function AuthPage({ title, subtitle, children, footer, step }: { title: string; subtitle?: ReactNode; children: ReactNode; footer?: ReactNode; step?: 1 | 2 }) {
+  return (
+    <div className="flex min-h-dvh">
+      <section aria-label="prefill journal" className="relative hidden flex-1 flex-col justify-between overflow-hidden bg-ink px-14 py-11 text-paper lg:flex">
+        <div aria-hidden className="absolute inset-0 bg-[radial-gradient(var(--color-paper)_1.2px,transparent_1.5px)] bg-[length:5px_5px] opacity-[0.16]" />
+        <div className="relative">
+          <Logo inverted />
         </div>
-        <Card>
-          <div className="p-7 sm:p-8">
-            <h1 className="text-[24px] font-semibold tracking-tight">{title}</h1>
-            {subtitle && <p className="mt-1.5 text-[14.5px] leading-[1.55] text-muted">{subtitle}</p>}
-            <div className="mt-7">{children}</div>
+        <div className="relative flex justify-center">
+          <ClosedJournal />
+        </div>
+        <div className="relative max-w-[420px]">
+          <p className="text-[24px] leading-[1.3] font-semibold tracking-[-0.015em]">Your journals, locked with a key only you hold.</p>
+          <p className="mt-2.5 text-[14px] leading-[1.55] text-paper/75">Every page and photo is encrypted on this device before it is synced. Open source, and you can run your own server.</p>
+        </div>
+      </section>
+      <main className="flex w-full flex-none flex-col justify-center px-6 py-12 sm:px-16 lg:w-[560px]">
+        <div className="enter mx-auto w-full max-w-[432px] [--enter-y:8px]">
+          <div className="mb-10 lg:hidden">
+            <Logo />
           </div>
-          <div aria-hidden className="dither-25 h-2 border-t border-hair" />
-        </Card>
-        {footer && <p className="mt-6 text-center text-[13.5px] text-muted">{footer}</p>}
-      </div>
-    </main>
+          {step && <Steps at={step} />}
+          <h1 className="text-[26px] font-semibold tracking-[-0.02em]">{title}</h1>
+          {subtitle && <p className="mt-2 text-[14px] leading-[1.5] text-muted">{subtitle}</p>}
+          <div className="mt-7">{children}</div>
+          {footer && <p className="mt-7 text-[13.5px] text-muted">{footer}</p>}
+        </div>
+      </main>
+    </div>
   );
 }

@@ -29,11 +29,12 @@ export function Login({ onDone, goSignup, goRecover }: { onDone: (me: Me) => voi
 
   return (
     <AuthPage
-      title="Log in"
+      step={1}
+      title="Sign in to prefill Journal"
       subtitle="Your password unlocks your journals in this browser. We never see it."
       footer={
         <>
-          New here?{" "}
+          New to prefill Journal?{" "}
           <a
             href="/signup"
             onClick={(e) => {
@@ -49,21 +50,24 @@ export function Login({ onDone, goSignup, goRecover }: { onDone: (me: Me) => voi
     >
       <form onSubmit={submit} className="flex flex-col gap-4">
         <Field label="Email" type="email" name="email" autoComplete="username" inputMode="email" required autoFocus value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" />
-        <Field label="Password" type="password" name="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
-        <a
-          href="/recover"
-          onClick={(e) => {
-            e.preventDefault();
-            goRecover();
-          }}
-          className="-mt-2 self-start text-[13px] text-muted underline decoration-hair decoration-2 underline-offset-4 hover:text-ink hover:decoration-ink"
-        >
-          Forgot your password?
-        </a>
+        <Field label="Password" type="password" name="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} hint="It unlocks your keys here and is never sent to the server." />
         <div aria-live="polite">{error && <FormError>{error}</FormError>}</div>
         <Button type="submit" busy={busy}>
-          {busy ? "Unlocking…" : "Log in"}
+          {busy ? "Unlocking…" : "Sign in and open the desk"}
         </Button>
+        <p className="border border-ink bg-side px-3.5 py-3 text-[13px] leading-[1.5]">
+          Forgot your password? Your <strong>recovery key</strong> is the only way back in. We can't reset it, because we never see your journals.{" "}
+          <a
+            href="/recover"
+            onClick={(e) => {
+              e.preventDefault();
+              goRecover();
+            }}
+            className="font-medium underline decoration-hair decoration-2 underline-offset-4 hover:decoration-ink"
+          >
+            Use recovery key
+          </a>
+        </p>
       </form>
     </AuthPage>
   );

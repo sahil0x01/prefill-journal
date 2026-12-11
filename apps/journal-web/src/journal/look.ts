@@ -72,3 +72,53 @@ export function usage(journal: string, pages: { data: Pick<Page, "journal" | "da
 /** "86 of 192 pages", or "23 pages" for an Endless journal. */
 export const usedLine = (used: number, total: PageCount) => (total ? `${used} of ${total} pages` : `${used} ${used === 1 ? "page" : "pages"}`);
 export const fillPercent = (used: number, total: PageCount) => (total ? Math.min(100, Math.round((used / total) * 100)) : 100);
+
+// ── pens and pages
+
+export const PEN_LABEL: Record<string, string> = { fountain: "Fountain", ballpoint: "Ballpoint", typewriter: "Typewriter", pencil: "Pencil", highlighter: "Highlighter" };
+
+/** "Fri 11 Dec" */
+export function pageDate(day: string): string {
+  const d = dayToDate(day);
+  return `${WEEKDAYS[d.getDay()].slice(0, 3)} ${d.getDate()} ${MONTHS[d.getMonth()].slice(0, 3)}`;
+}
+
+/** "6:40 PM" in the person's own clock. */
+export const clock = (t: number) => new Date(t).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+
+export const wordCount = (text: string) => (text.trim() ? text.trim().split(/\s+/).length : 0);
+
+/**
+ * The days a journal's pages stand for, in order: every day written, plus today at the end
+ * when it can still be written. A page's number is its place in this list, counting from 1.
+ */
+export function pageDays(written: Iterable<string>, today: string, writable: boolean): string[] {
+  const days = new Set(written);
+  if (writable) days.add(today);
+  return [...days].sort();
+}
+
+const PROMPTS = [
+  "What surprised you today?",
+  "What did you notice on the way somewhere?",
+  "Who made today better, and how?",
+  "What are you looking forward to?",
+  "What took longer than you thought?",
+  "What would you tell yourself this morning?",
+  "What did you eat that was worth remembering?",
+  "What made you laugh?",
+  "What is on your mind as you write this?",
+  "What did you learn, even something small?",
+  "What would you do again tomorrow?",
+  "What sound or smell stayed with you?",
+  "What did you put off, and why?",
+  "Where were you happiest today?",
+];
+
+/** The same question for the same day on every device. */
+export function promptFor(day: string): string {
+  const d = dayToDate(day);
+  const start = new Date(d.getFullYear(), 0, 0);
+  const n = Math.round((d.getTime() - start.getTime()) / 86400000);
+  return PROMPTS[n % PROMPTS.length];
+}

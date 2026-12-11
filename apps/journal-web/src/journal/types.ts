@@ -40,9 +40,14 @@ export type Page = {
   journal: string;
   day: string;
   body: string;
+  /** The pen the page is written with. Absent means the fountain pen. */
+  pen?: Pen;
   created: number;
   updated: number;
 };
+
+export const PENS = ["fountain", "ballpoint", "typewriter", "pencil", "highlighter"] as const;
+export type Pen = (typeof PENS)[number];
 
 export type Content = Journal | Page;
 
@@ -65,6 +70,13 @@ export function isContent(value: unknown): value is Content {
       (PAPERS as readonly string[]).includes(v.paper) &&
       (PAGE_COUNTS as readonly number[]).includes(v.pages)
     );
-  if (v.type === "page") return typeof v.journal === "string" && typeof v.day === "string" && DAY.test(v.day) && typeof v.body === "string";
+  if (v.type === "page")
+    return (
+      typeof v.journal === "string" &&
+      typeof v.day === "string" &&
+      DAY.test(v.day) &&
+      typeof v.body === "string" &&
+      (v.pen === undefined || (PENS as readonly string[]).includes(v.pen))
+    );
   return false;
 }

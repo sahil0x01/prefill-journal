@@ -1,13 +1,14 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Me } from "../api";
 import { Book } from "../journal/Book";
 import { DESK_SIZE, deskHeading, fillPercent, lastWritten, plateLine, usage, usedLine } from "../journal/look";
 import { NEW_JOURNAL, useJournals, type SaveState } from "../journal/store";
 import type { Entry, Journal } from "../journal/types";
-import { FormError, Loading, Logo, ToolButton } from "../ui";
+import { FormError, Kbd, Loading, Logo, ToolButton } from "../ui";
 import { JournalForm, type JournalPick } from "./JournalForm";
+import { Spread } from "./Spread";
 
-type View = { kind: "desk" } | { kind: "new"; name: string } | { kind: "edit"; id: string };
+type View = { kind: "desk" } | { kind: "new"; name: string } | { kind: "open"; id: string } | { kind: "edit"; id: string; from: "desk" | "open" };
 
 /** Home once signed in and unlocked: the journals in use on the desk, full ones on the shelf. */
 export function Desk({ me, onLogout, onOpenSecurity }: { me: Me; onLogout: () => void; onOpenSecurity: (section?: string) => void }) {
@@ -19,6 +20,19 @@ export function Desk({ me, onLogout, onOpenSecurity }: { me: Me; onLogout: () =>
   useEffect(() => {
     const t = setInterval(() => setToday(new Date()), 60_000);
     return () => clearInterval(t);
+  }, []);
+
+  // T opens today's page from the desk.
+  const todayKey = useRef<() => void>(() => {});
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.key.toLowerCase() !== "t") return;
+      if (e.target instanceof HTMLElement && (e.target.isContentEditable || /^(TEXTAREA|INPUT|SELECT)$/.test(e.target.tagName))) return;
+      e.preventDefault();
+      todayKey.current();
+    };
+    addEventListener("keydown", onKey);
+    return () => removeEventListener("keydown", onKey);
   }, []);
 
   if (store.status === "loading") return <Loading label="Opening your journals" />;
@@ -35,9 +49,15 @@ export function Desk({ me, onLogout, onOpenSecurity }: { me: Me; onLogout: () =>
       </main>
     );
 
+  const toDesk = () => setView({ kind: "desk" });
+  /** Open a journal on today's page; a full one moves to the shelf and its next volume opens. */
+  const openToday = (id: string) => setView({ kind: "open", id: store.openForToday(id, today) });
+  const opened = view.kind === "open" ? store.journals.find((j) => j.id === view.id) : undefined;
+  if (opened) return <Spread key={opened.id} store={store} id={opened.id} onClose={toDesk} onDetails={() => setView({ kind: "edit", id: opened.id, from: "open" })} />;
+
   const editing = view.kind === "edit" ? store.journals.find((j) => j.id === view.id) : undefined;
   if (view.kind === "new" || editing) {
-    const back = () => setView({ kind: "desk" });
+    const back = () => (view.kind === "edit" && view.from === "open" ? setView({ kind: "open", id: view.id }) : toDesk());
     const start: JournalPick = editing ? editing.data : { ...NEW_JOURNAL, name: view.kind === "new" ? view.name : "" };
     return (
       <JournalForm
@@ -51,7 +71,7 @@ export function Desk({ me, onLogout, onOpenSecurity }: { me: Me; onLogout: () =>
           else store.createJournal(pick);
           back();
         }}
-        onDelete={editing ? () => (void store.removeJournal(editing.id), back()) : undefined}
+        onDelete={editing ? () => (void store.removeJournal(editing.id), toDesk()) : undefined}
       />
     );
   }
@@ -59,7 +79,11 @@ export function Desk({ me, onLogout, onOpenSecurity }: { me: Me; onLogout: () =>
   const onDesk = store.journals.filter((j) => !j.data.shelved);
   const shelf = store.journals.filter((j) => j.data.shelved);
   const { kicker, title } = deskHeading(today);
-  const open = (j: Entry<Journal>) => setView({ kind: "edit", id: j.id });
+  // Today's journal is the one written in most recently, or the first on the desk.
+  const latest = [...store.pages].sort((a, b) => b.data.updated - a.data.updated).find((p) => onDesk.some((j) => j.id === p.data.journal));
+  const daily = onDesk.find((j) => j.id === latest?.data.journal) ?? onDesk[0];
+  todayKey.current = () => daily && openToday(daily.id);
+  const open = (j: Entry<Journal>) => (j.data.shelved ? setView({ kind: "open", id: j.id }) : openToday(j.id));
 
   return (
     <div className="desk flex min-h-dvh flex-col">
@@ -80,6 +104,7 @@ export function Desk({ me, onLogout, onOpenSecurity }: { me: Me; onLogout: () =>
       </header>
 
       <main className="mx-auto flex w-full max-w-[1160px] flex-1 flex-col gap-10 px-5 pt-10 pb-14 sm:px-10">
+        <div className="flex flex-wrap items-end justify-between gap-6">
         <div>
           <p className="mb-2 font-mono text-[13px] text-muted">{kicker}</p>
           <h1 className="text-[34px] font-semibold tracking-[-0.025em]">{title}</h1>
@@ -88,6 +113,12 @@ export function Desk({ me, onLogout, onOpenSecurity }: { me: Me; onLogout: () =>
               {onDesk.length} {onDesk.length === 1 ? "journal" : "journals"} on the desk · {shelf.length} on the shelf · encrypted on this device
             </p>
           )}
+        </div>
+        {daily && (
+          <ToolButton primary onClick={() => openToday(daily.id)} className="h-11 px-[18px] text-[14.5px]">
+            Write today's page in {daily.data.name} <Kbd>T</Kbd>
+          </ToolButton>
+        )}
         </div>
 
         {store.journals.length === 0 ? (
@@ -128,7 +159,7 @@ function DeskBook({ journal, pages, today, onOpen }: { journal: Entry<Journal>; 
   const sub = plateLine(j);
   return (
     <div className="flex flex-col gap-[30px]">
-      <Book journal={j} width={w} height={h} sub={sub} label={`${j.name}, ${sub}. Change its details`} onClick={onOpen} />
+      <Book journal={j} width={w} height={h} sub={sub} label={`Open ${j.name}, ${sub}`} onClick={onOpen} />
       <div className="flex flex-col gap-1.5" style={{ width: w }}>
         <div className="flex justify-between gap-2 font-mono text-[12px]">
           <span>{usedLine(used, j.pages)}</span>

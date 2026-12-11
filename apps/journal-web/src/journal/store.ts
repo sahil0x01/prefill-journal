@@ -2,7 +2,8 @@ import { useCallback, useEffect, useReducer, useRef } from "react";
 import { api, ApiError, errorMessage } from "../api";
 import { vault } from "../crypto/client";
 import { report } from "../report";
-import { isContent, isJournal, isPage, type Content, type Entry, type Journal, type Page } from "./types";
+import { localDay } from "./look";
+import { isContent, isJournal, isPage, type Content, type Entry, type Journal, type Page, type Pen } from "./types";
 
 export type Status = "loading" | "ready" | "error";
 /** `error` carries a message; `offline` means the write is waiting to retry. */
@@ -188,6 +189,35 @@ export function useJournals() {
   const createJournal = (pick: Omit<Journal, "type" | "created" | "volume">) => create({ ...NEW_JOURNAL, ...pick, volume: 1, created: Date.now() });
   const editJournal = (id: string, patch: Partial<Omit<Journal, "type" | "created">>) => edit<Journal>(id, (j) => ({ ...j, ...patch }));
 
+  /**
+   * The journal to write today's page in, starting from the one picked. If that one is full
+   * and today isn't written yet, it moves to the shelf and the next volume starts with the
+   * same cover and settings.
+   */
+  function openForToday(id: string, today = new Date()): string {
+    const entry = entries.current.get(id);
+    if (!entry || !isJournal(entry)) return id;
+    const j = entry.data;
+    if (!j.pages || j.shelved) return id;
+    const day = localDay(today);
+    const days = new Set<string>();
+    for (const e of entries.current.values()) if (isPage(e) && e.data.journal === id) days.add(e.data.day);
+    if (days.size < j.pages || days.has(day)) return id;
+    const next = create({ ...j, volume: j.volume + 1, series: j.series ?? id, shelved: undefined, created: Date.now() });
+    editJournal(id, { shelved: Date.now() });
+    return next;
+  }
+
+  /** Write a day's page: the first change makes the page, later ones edit it. */
+  function writePage(journal: string, day: string, patch: { body?: string; pen?: Pen }): string {
+    const have = [...entries.current.values()].find((e): e is Entry<Page> => isPage(e) && e.data.journal === journal && e.data.day === day);
+    if (have) {
+      edit<Page>(have.id, (p) => ({ ...p, ...patch, updated: Date.now() }));
+      return have.id;
+    }
+    return create({ type: "page", journal, day, body: patch.body ?? "", pen: patch.pen, created: Date.now(), updated: Date.now() });
+  }
+
   /** Delete records. Never-saved ones just disappear. */
   async function remove(ids: string[]) {
     for (const id of ids) {
@@ -227,6 +257,8 @@ export function useJournals() {
     },
     createJournal,
     editJournal,
+    openForToday,
+    writePage,
     removeJournal,
   };
 }

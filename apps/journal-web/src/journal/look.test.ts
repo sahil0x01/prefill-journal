@@ -42,3 +42,14 @@ test("plate line and fill", () => {
   assert.equal(fillPercent(48, 192), 25);
   assert.match(countHint(192), /About 6 months/);
 });
+
+test("page days put today last only when it can be written", async () => {
+  const { pageDays, pageDate, wordCount, promptFor } = await import("./look.ts");
+  assert.deepEqual(pageDays(["2026-12-10", "2026-12-01"], "2026-12-11", true), ["2026-12-01", "2026-12-10", "2026-12-11"]);
+  assert.deepEqual(pageDays(["2026-12-11"], "2026-12-11", true), ["2026-12-11"]);
+  assert.deepEqual(pageDays(["2026-12-10"], "2026-12-11", false), ["2026-12-10"]);
+  assert.equal(pageDate("2026-12-11"), "Fri 11 Dec");
+  assert.equal(wordCount("  the first   frost\non the car "), 6);
+  assert.equal(wordCount(" \n "), 0);
+  assert.equal(promptFor("2026-12-11"), promptFor("2026-12-11"));
+});

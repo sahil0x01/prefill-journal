@@ -1,0 +1,26 @@
+# Site block for the shared Caddy on the VPS (/opt/prefill-code/Caddyfile).
+# journal-app and journal-api are aliases on the prefill-code-prod_default network.
+#
+# One host, so the session cookie and the API are same-origin:
+#   /api/*        the API
+#   /bugs/*       error reports sent from the browser and the API (Bugsink), prefix removed
+#   anything else the app: /, /login, /signup, /verify, /terms, its /assets/*
+journal.prefill.here {
+	encode zstd gzip
+
+	handle /api/* {
+		reverse_proxy journal-api:8080
+	}
+
+	# Bugsink's ingest endpoints (/api/<project>/envelope/). Its own screens live on their own host.
+	handle_path /bugs/* {
+		reverse_proxy bugsink:8000 {
+			# Bugsink only answers to its own address.
+			header_up Host {$ERRORS_ADDRESS:errors.prefill.here}
+		}
+	}
+
+	handle {
+		reverse_proxy journal-app:80
+	}
+}

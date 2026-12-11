@@ -1,0 +1,11 @@
+{
+  "name": "prefill-journal",
+  "private": true,
+  "packageManager": "pnpm@12.21.0",
+  "scripts": {
+    "dev": "pnpm --filter @prefill/journal-web dev",
+    "build": "pnpm --filter @prefill/journal-web build",
+    "test": "pnpm --filter @prefill/journal-web test"
+  },
+  "license": "MIT"
+}

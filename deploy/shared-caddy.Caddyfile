@@ -11,7 +11,7 @@ journal.prefill.here {
 	encode zstd gzip
 
 	# Sign-in, the account and billing are the shared prefill account, one for every prefill app.
-	@accounts path /api/auth/* /api/account/* /api/billing/*
+	@accounts path /api/auth/* /api/account /api/account/* /api/billing /api/billing/*
 	handle @accounts {
 		reverse_proxy accounts-api:8090
 	}

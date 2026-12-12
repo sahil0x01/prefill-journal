@@ -12,6 +12,8 @@ mod observe;
 mod records;
 mod s3;
 mod util;
+#[cfg(test)]
+mod usage_tests;
 
 use std::{net::SocketAddr, sync::Arc, time::Duration};
 
@@ -87,6 +89,24 @@ async fn ensure_schema(db: &PgPool, schema: &str) -> anyhow::Result<()> {
         tracing::info!(schema, "created schema");
     }
     Ok(())
+}
+
+/// Connect with every name resolved in `schema` only, creating it if needed, and run the
+/// migrations there. The tests use it too, each with a schema of its own.
+async fn connect(database_url: &str, schema: &str) -> anyhow::Result<PgPool> {
+    anyhow::ensure!(valid_schema(schema), "DATABASE_SCHEMA must be a lowercase identifier, got {schema:?}");
+    // Every connection resolves unqualified names in this schema only, so the
+    // tables and sqlx's own `_sqlx_migrations` never land in `public` or in
+    // another product's schema.
+    let options = database_url.parse::<PgConnectOptions>()?.options([("search_path", schema)]);
+    let db = PgPoolOptions::new()
+        .max_connections(5)
+        .acquire_timeout(Duration::from_secs(5))
+        .connect_with(options)
+        .await?;
+    ensure_schema(&db, schema).await?;
+    sqlx::migrate!("./migrations").run(&db).await?;
+    Ok(db)
 }
 
 async fn health(State(state): State<AppState>) -> StatusCode {
@@ -166,19 +186,7 @@ async fn run() -> anyhow::Result<()> {
     let schema = std::env::var("DATABASE_SCHEMA").unwrap_or_else(|_| DEFAULT_SCHEMA.into());
     anyhow::ensure!(valid_schema(&schema), "DATABASE_SCHEMA must be a lowercase identifier, got {schema:?}");
 
-    // Every connection resolves unqualified names in this schema only, so the
-    // tables and sqlx's own `_sqlx_migrations` never land in `public` or in
-    // another product's schema.
-    let options = database_url
-        .parse::<PgConnectOptions>()?
-        .options([("search_path", schema.as_str())]);
-    let db = PgPoolOptions::new()
-        .max_connections(5)
-        .acquire_timeout(Duration::from_secs(5))
-        .connect_with(options)
-        .await?;
-    ensure_schema(&db, &schema).await?;
-    sqlx::migrate!("./migrations").run(&db).await?;
+    let db = connect(&database_url, &schema).await?;
     tracing::info!(schema, "migrations applied");
 
     let state = AppState {

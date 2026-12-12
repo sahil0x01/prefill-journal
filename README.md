@@ -129,7 +129,7 @@ stacks. Journal brings no Caddy or Postgres of its own:
 - `deploy/compose.prod.yml` runs `journal-app` (static files behind a small Caddy with a strict
   CSP, `deploy/app.Caddyfile`) and `journal-api` on the code stack's network.
 - Sign-in, plans and billing are the shared account service, `accounts-api`, on the same network.
-- The shared Caddy routes `/api/auth/*`, `/api/account/*` and `/api/billing/*` to `accounts-api`,
+- The shared Caddy routes `/api/auth/*`, `/api/account`, `/api/account/*`, `/api/billing` and `/api/billing/*` to `accounts-api`,
   other `/api/*` to `journal-api`, `/bugs/*` to Bugsink and everything else
   to `journal-app`. Copy `deploy/shared-caddy.Caddyfile` into `/opt/prefill-code/Caddyfile`.
 

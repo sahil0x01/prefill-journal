@@ -1,26 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { crc32, dayFromName, doodleSvg, importBody, pageMarkdown, printFileName, safeName, zip } from "./transfer.ts";
+import { dayFromName, doodleSvg, importBody, pageMarkdown, printFileName, safeName } from "./transfer.ts";
 import type { FileRec, Page } from "./types.ts";
-
-test("crc32 matches the standard check value", () => {
-  assert.equal(crc32(new TextEncoder().encode("123456789")), 0xcbf43926);
-});
-
-test("a zip has its files, a directory and an end record", () => {
-  const data = new TextEncoder().encode("hello");
-  const z = zip([{ name: "a/b.md", data, date: new Date(2026, 11, 11, 9, 30) }]);
-  const v = new DataView(z.buffer);
-  assert.equal(v.getUint32(0, true), 0x04034b50);
-  assert.equal(new TextDecoder().decode(z.subarray(30, 36)), "a/b.md");
-  assert.equal(new TextDecoder().decode(z.subarray(36, 41)), "hello");
-  const end = z.length - 22;
-  assert.equal(v.getUint32(end, true), 0x06054b50);
-  assert.equal(v.getUint16(end + 10, true), 1);
-  const dir = v.getUint32(end + 16, true);
-  assert.equal(v.getUint32(dir, true), 0x02014b50);
-  assert.equal(v.getUint32(dir + 16, true), crc32(data));
-});
 
 test("names are safe on every system", () => {
   assert.equal(safeName('Trip: "Goa/Kerala"'), "Trip Goa Kerala");

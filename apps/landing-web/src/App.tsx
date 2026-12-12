@@ -475,7 +475,9 @@ function Pricing() {
         </div>
         <p className="reveal mt-6 text-[13px] leading-[1.6] text-muted">
           Prices in US dollars. If you go over your storage you can still read, export and
-          delete everything; you just can't add more until you upgrade or free up space.
+          delete everything; you just can't add more until you upgrade or free up space. If a
+          paid plan ends with more stored than the free plan holds, attached files are deleted
+          after 60 days and email warnings. Text is kept.
         </p>
       </Container>
     </section>

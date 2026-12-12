@@ -130,6 +130,7 @@ fn router(state: AppState) -> Router {
         .route("/api/blobs/{id}", get(blobs::download).delete(blobs::remove))
         .route("/api/blobs/{id}/commit", post(blobs::commit))
         .route("/internal/purge", post(members::purge))
+        .route("/internal/purge-files", post(blobs::purge_files))
         // One line per request: status and time, inside the request's own span (id, route).
         .layer(
             TraceLayer::new_for_http()

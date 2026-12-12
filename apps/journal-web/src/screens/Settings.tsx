@@ -3,7 +3,8 @@ import type { Me } from "../api";
 import { fileBytes } from "../journal/files";
 import { PEN_LABEL } from "../journal/look";
 import type { Journals } from "../journal/store";
-import { dayFromName, doodleSvg, importBody, pageMarkdown, printFileName, safeName, zip, type ZipEntry } from "../journal/transfer";
+import { dayFromName, doodleSvg, importBody, pageMarkdown, printFileName, safeName } from "../journal/transfer";
+import { saveAll, savedNote, type Item } from "../download";
 import { LOCK_MINUTES, PAGE_COUNTS, PENS, TEXT_SIZES, type Entry, type FileRec, type Page, type Settings as Prefs } from "../journal/types";
 import { setTheme, THEMES, useTheme } from "../theme";
 import { ToolButton } from "../ui";
@@ -154,16 +155,16 @@ function Switch({ on, onChange }: { on: boolean; onChange: (on: boolean) => void
   );
 }
 
-/** Everything as a zip made on this device: Markdown, one file per day, plus the original files. */
+/** Everything, saved by this device: Markdown, one file per day, plus the original files. */
 function ExportAll({ store }: { store: Journals }) {
   const [state, setState] = useState<{ busy: boolean; note?: string }>({ busy: false });
 
   async function run() {
     setState({ busy: true, note: "Gathering pages…" });
-    const entries: ZipEntry[] = [];
+    const entries: Item[] = [];
     const enc = new TextEncoder();
     const used = new Set<string>();
-    let missing = 0;
+    const text = (name: string, body: string, date: Date) => entries.push({ name, date, load: async () => enc.encode(body) });
     for (const j of store.journals) {
       let folder = safeName(`${j.data.name}${j.data.volume > 1 ? ` vol ${j.data.volume}` : ""}`);
       while (used.has(folder)) folder += " (2)";
@@ -178,40 +179,34 @@ function ExportAll({ store }: { store: Journals }) {
           if (f) recs.set(x.file, f.data);
         }
         const date = new Date(pages[0].updated);
-        entries.push({ name: `prefill-journal/${folder}/${day}.md`, data: enc.encode(pageMarkdown(pages, recs)), date });
+        text(`${folder}/${day}.md`, pageMarkdown(pages, recs), date);
         let n = 0;
         for (const p of pages)
           for (const x of p.prints ?? []) {
             const rec = recs.get(x.file);
             if (!rec) continue;
             n++;
-            setState({ busy: true, note: `Decrypting ${rec.name}…` });
-            try {
-              entries.push({ name: `prefill-journal/${folder}/${printFileName(day, n, rec)}`, data: await fileBytes(x.file, rec), date: new Date(rec.created) });
-            } catch {
-              missing++;
-            }
+            entries.push({ name: `${folder}/${printFileName(day, n, rec)}`, size: rec.size, date: new Date(rec.created), load: () => fileBytes(x.file, rec) });
           }
         pages.forEach((p, i) => {
-          if (p.doodle?.length) entries.push({ name: `prefill-journal/${folder}/files/${day}-doodle${i ? `-${i + 1}` : ""}.svg`, data: enc.encode(doodleSvg(p.doodle)), date });
+          if (p.doodle?.length) text(`${folder}/files/${day}-doodle${i ? `-${i + 1}` : ""}.svg`, doodleSvg(p.doodle), date);
         });
       }
     }
     if (!entries.length) return setState({ busy: false, note: "There's nothing to export yet." });
-    const url = URL.createObjectURL(new Blob([zip(entries) as BlobPart], { type: "application/zip" }));
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `prefill-journal-${new Date().toISOString().slice(0, 10)}.zip`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 60_000);
-    setState({ busy: false, note: missing ? `Exported. ${missing} file${missing > 1 ? "s" : ""} couldn't be downloaded and ${missing > 1 ? "are" : "is"} left out.` : "Exported." });
+    try {
+      const out = await saveAll(entries, `prefill-journal-${new Date().toISOString().slice(0, 10)}`, (done, total) => setState({ busy: true, note: `Saving ${Math.min(done + 1, total)} of ${total}. Keep this tab open.` }));
+      setState({ busy: false, note: savedNote(out) });
+    } catch {
+      setState({ busy: false, note: "Couldn't write the files. Check the space on your disk and try again." });
+    }
   }
 
   return (
-    <Row label="Export everything" hint="Markdown, one file per day, plus the original photos and files, in a zip. Made and decrypted on this device.">
+    <Row label="Export everything" hint="Markdown, one file per day, plus the original photos and files, into a folder or as zips. Decrypted on this device.">
       <div className="flex flex-col items-start gap-1.5 sm:items-end">
         <ToolButton onClick={run} disabled={state.busy}>
-          {state.busy ? "Exporting…" : "Export zip"}
+          {state.busy ? "Exporting…" : "Export"}
         </ToolButton>
         {state.note && (
           <span role="status" className="font-mono text-[12px] text-muted">

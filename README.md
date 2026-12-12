@@ -55,8 +55,8 @@ The ports differ from Notes (5434, 8080, 5181), so both can run side by side.
 - **Browse.** Calendar (month and year), search across every page (Ctrl or Cmd+K, also dates
   like "last friday"), and On this day on the desk. Search runs on this device only.
 - **Prints.** Photos, video, sound and files are stuck onto a page as prints: press P, drop a
-  file on the page, or paste. Each is encrypted in the browser; files over 1 MB go to object
-  storage when it's set up. Photos are resized before encrypting and shown dithered black and
+  file on the page, or paste. Each is encrypted in the browser; files go to object
+  storage, never the database, when it's set up. Photos are resized before encrypting and shown dithered black and
   white unless the journal is in colour (the original is kept). A print develops while it
   uploads, can be dragged, tilted by its corner, captioned (the caption is its alt text), and
   printed as Instant, 4×6 or a strip, held by tape, corners or a clip. Four to a page.

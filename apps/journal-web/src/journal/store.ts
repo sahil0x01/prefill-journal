@@ -2,7 +2,7 @@ import { useCallback, useEffect, useReducer, useRef } from "react";
 import { api, ApiError, errorMessage } from "../api";
 import { vault } from "../crypto/client";
 import { report } from "../report";
-import { fileKind, holdUrl, INLINE_BYTES, maxFileBytes, readFile, shrinkPhoto, storageInfo, uploadFile } from "./files";
+import { fileKind, holdUrl, maxFileBytes, readFile, shrinkPhoto, storageInfo, uploadFile } from "./files";
 import { localDay } from "./look";
 import {
   isContent,
@@ -284,8 +284,14 @@ export function useJournals() {
       for (const f of files.slice(Math.max(room, 0))) problems.push({ name: f.name || "file", why: `A page holds ${MAX_PRINTS} prints.` });
       files = files.slice(0, Math.max(room, 0));
     }
-    const max = await maxFileBytes();
-    const external = (await storageInfo()).enabled;
+    let max: number;
+    let external: boolean;
+    try {
+      external = (await storageInfo()).enabled;
+      max = await maxFileBytes();
+    } catch (e) {
+      return [...problems, ...files.map((f) => ({ name: f.name || "file", why: errorMessage(e) }))];
+    }
     const style = j.data.printStyle ?? "instant";
     const stick = j.data.stick ?? "tape";
     await Promise.all(
@@ -303,7 +309,7 @@ export function useJournals() {
         developing.current.set(id, 0);
         setPrints(journal, day, (ps) => [...ps, { file: id, style, stick, x, y: 96 + Math.floor(n / 2) * 250 + (n % 2) * 40, tilt: n % 2 ? 2.5 : -2 }]);
         try {
-          if (f.size > INLINE_BYTES && external) {
+          if (external) {
             await uploadFile(id, f, (step) => (developing.current.set(id, step), touch()));
             create({ type: "file", name: f.name || name, mime: f.type || "application/octet-stream", size: f.size, data: "", ext: true, created: Date.now() }, id);
           } else {
@@ -326,7 +332,7 @@ export function useJournals() {
           touch();
         } catch (e) {
           developing.current.delete(id);
-          if (f.size > INLINE_BYTES && external) void api.deleteBlob(id).catch(() => {}); // free room reserved by a half-done upload
+          if (external) void api.deleteBlob(id).catch(() => {}); // free room reserved by a half-done upload
           if (!(e instanceof ApiError && e.status !== 0 && e.status < 500)) void report("upload", e, { size: f.size > 50 << 20 ? ">50MB" : f.size > 10 << 20 ? ">10MB" : "<=10MB" });
           setPrints(journal, day, (ps) => ps.filter((p) => p.file !== id));
           problems.push({ name, why: errorMessage(e) });

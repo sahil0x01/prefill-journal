@@ -9,9 +9,10 @@ export { fileKind, fileSize, type FileKind } from "./media";
 
 /** Without object storage a file is one encrypted record, so there is a ceiling. */
 export const MAX_FILE_BYTES = 25 * 1024 * 1024;
-/** With it, files are encrypted in the browser and kept in the bucket. Smaller ones still ride in a record. */
+/** With it, every file is encrypted in the browser and kept in the bucket, whatever its size. */
 export const MAX_EXTERNAL_BYTES = 100 * 1024 * 1024;
-export const INLINE_BYTES = 1024 * 1024;
+/** A photo already within PHOTO_EDGE and this light is kept untouched. */
+const KEEP_BYTES = 2 * 1024 * 1024;
 /** The longest side a photo keeps. Anything bigger is resized here, before it is encrypted. */
 export const PHOTO_EDGE = 2048;
 
@@ -28,7 +29,7 @@ export async function shrinkPhoto(f: File): Promise<File> {
     return f;
   }
   const scale = Math.min(1, PHOTO_EDGE / Math.max(bmp.width, bmp.height));
-  if (scale === 1 && f.size <= INLINE_BYTES * 2) {
+  if (scale === 1 && f.size <= KEEP_BYTES) {
     bmp.close();
     return f;
   }
@@ -140,8 +141,15 @@ async function ditherImage(src: string, edge: number): Promise<string> {
 }
 
 let info: Promise<{ enabled: boolean; max_bytes: number }> | null = null;
-/** Whether this server keeps files in object storage. Asked once. */
-export const storageInfo = () => (info ??= api.blobsInfo().catch(() => ({ enabled: false, max_bytes: 0 })));
+/**
+ * Whether this server keeps files in object storage. Asked once. A failed question is asked again
+ * next time and never read as "no", which would put a file in the database.
+ */
+export const storageInfo = () =>
+  (info ??= api.blobsInfo().catch((e) => {
+    info = null;
+    throw e;
+  }));
 
 /** The most one file may be, given where this server keeps files. */
 export async function maxFileBytes(): Promise<number> {

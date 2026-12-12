@@ -11,6 +11,7 @@ cover every prefill app; sign-in, plans and billing live in
 
 | Path | What |
 | --- | --- |
+| `apps/landing-web` | The landing page at `/` for visitors (React, Vite, Tailwind v4). `pnpm dev:landing`, on :5186 |
 | `apps/journal-web` | The Journal app (React 19, Vite, Tailwind v4). Crypto runs in a Web Worker with libsodium |
 | `apps/journal-api` | Sync and file storage API (Rust, Axum, sqlx, Postgres) |
 | `deploy/compose.yml` | A local Postgres for development |
@@ -50,26 +51,30 @@ The ports differ from Notes (5434, 8080, 5181), so both can run side by side.
 
 ## What it does
 
+- **Layout.** Journals and their days in a sidebar, one page in a single column, and a status
+  bar, laid out like prefill Notes. It opens on today's page; T gets back to it.
 - **Journals and pages.** One dated page a day, in a journal with a cover, paper and page budget.
   A full journal moves to the shelf and the next volume carries on. Five pens; keys 1 to 5.
 - **Browse.** Calendar (month and year), search across every page (Ctrl or Cmd+K, also dates
-  like "last friday"), and On this day on the desk. Search runs on this device only.
+  like "last friday"), and On this day in the sidebar. Search runs on this device only.
 - **Prints.** Photos, video, sound and files are stuck onto a page as prints: press P, drop a
   file on the page, or paste. Each is encrypted in the browser; files go to object
   storage, never the database, when it's set up. Photos are resized before encrypting and shown dithered black and
   white unless the journal is in colour (the original is kept). A print develops while it
   uploads, can be dragged, tilted by its corner, captioned (the caption is its alt text), and
   printed as Instant, 4×6 or a strip, held by tape, corners or a clip. Four to a page.
+- **Undo and redo.** Ctrl or Cmd Z and Shift Z, or the two arrows, for writing and drawing, while
+  the journal is open.
 - **Doodles.** D draws on the page, E erases. Lines snap to a 2 px grid. A stylus always draws.
 - **Settings.** Open on today or the ribbon page, defaults for new journals, On this day, week
-  start, default pen, text size, colour photos, paper animations, desk surface, theme, lock
+  start, default pen, text size, colour photos, animations, theme, lock
   after a while without use, and hiding the page when the window loses focus. Kept in an
   encrypted record, so they follow you across devices (the theme stays per device).
 - **Export and import.** Export everything as a zip made on the device: Markdown, one file per
   day, with the original photos and files and each doodle as SVG. Import Markdown or text files
   that have a date in their name.
-- **Phones, tablets, install.** One page at a time on a phone or an upright tablet (swipe to
-  turn, swipe down to close), a bottom bar, and a service worker so it installs as an app.
+- **Phones, tablets, install.** On a phone the list and the page take turns (swipe a page to
+  turn it), and a service worker lets it install as an app.
 
 ## Tests
 

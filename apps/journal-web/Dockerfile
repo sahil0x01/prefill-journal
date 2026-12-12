@@ -5,6 +5,7 @@ WORKDIR /src
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 # --frozen-lockfile checks every workspace project, so all manifests are needed.
 COPY apps/journal-web/package.json apps/journal-web/
+COPY apps/landing-web/package.json apps/landing-web/
 RUN pnpm install --frozen-lockfile --filter @prefill/journal-web
 COPY apps/journal-web apps/journal-web
 # Browser error reporting: the Bugsink project's DSN, baked in at build time (empty = off).

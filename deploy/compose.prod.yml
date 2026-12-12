@@ -20,6 +20,19 @@ x-logging: &logging
 
 services:
   # Service names must be unique on the shared network, hence the journal- prefix.
+  journal-web:
+    build:
+      context: ..
+      dockerfile: apps/landing-web/Dockerfile
+    image: prefill-journal-web:local
+    restart: unless-stopped
+    logging: *logging
+    networks:
+      shared:
+        aliases: [journal-web]
+    security_opt:
+      - no-new-privileges:true
+
   journal-app:
     build:
       context: ..

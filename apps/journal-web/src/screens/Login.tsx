@@ -29,7 +29,7 @@ export function Login({ onDone, goSignup, goRecover }: { onDone: (me: Me) => voi
 
   return (
     <AuthPage
-      step={1}
+     
       title="Sign in to prefill Journal"
       subtitle="Your password unlocks your journals in this browser. We never see it."
       footer={
@@ -53,7 +53,7 @@ export function Login({ onDone, goSignup, goRecover }: { onDone: (me: Me) => voi
         <Field label="Password" type="password" name="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} hint="It unlocks your keys here and is never sent to the server." />
         <div aria-live="polite">{error && <FormError>{error}</FormError>}</div>
         <Button type="submit" busy={busy}>
-          {busy ? "Unlocking…" : "Sign in and open the desk"}
+          {busy ? "Unlocking…" : "Sign in"}
         </Button>
         <p className="border border-ink bg-side px-3.5 py-3 text-[13px] leading-[1.5]">
           Forgot your password? Your <strong>recovery key</strong> is the only way back in. We can't reset it, because we never see your journals.{" "}

@@ -23,7 +23,7 @@ export function Security({ me, section, onBack, onChanged, onSignedOut }: { me: 
         <div className="mx-auto flex h-14 max-w-[880px] items-center justify-between gap-4 px-5">
           <Logo />
           <button onClick={onBack} className="text-[13px] font-medium underline decoration-hair decoration-2 underline-offset-4 hover:decoration-ink">
-            Back to the desk
+            Back to your journals
           </button>
         </div>
       </header>
@@ -301,7 +301,7 @@ function PlanCard({ me, onChanged, onBack }: { me: Me; onChanged: (me: Me) => vo
                     {short > 0 && (
                       <Notice>
                         You store {formatBytes(used)}, and {p.name} holds {formatBytes(p.storage_limit_bytes)}. Across your prefill apps, export and delete at least {formatBytes(short)}, then come back to switch.{" "}
-                        <button type="button" onClick={onBack} className="font-medium underline">Back to the desk</button>
+                        <button type="button" onClick={onBack} className="font-medium underline">Back to your journals</button>
                       </Notice>
                     )}
                   </li>
@@ -318,7 +318,7 @@ function PlanCard({ me, onChanged, onBack }: { me: Me; onChanged: (me: Me) => vo
             ) : over(free) > 0 ? (
               <Notice>
                 To cancel, what you store across your prefill apps has to fit the free plan ({formatBytes(free.storage_limit_bytes)}). You store {formatBytes(used)}. Export everything, then delete at least {formatBytes(over(free))}.{" "}
-                <button type="button" onClick={onBack} className="font-medium underline">Back to the desk</button>
+                <button type="button" onClick={onBack} className="font-medium underline">Back to your journals</button>
               </Notice>
             ) : confirmCancel ? (
               <div className="flex flex-col gap-3 border border-ink p-3.5">

@@ -6,17 +6,7 @@ import type { Journals } from "../journal/store";
 import { dayFromName, doodleSvg, importBody, pageMarkdown, printFileName, safeName, zip, type ZipEntry } from "../journal/transfer";
 import { LOCK_MINUTES, PAGE_COUNTS, PENS, TEXT_SIZES, type Entry, type FileRec, type Page, type Settings as Prefs } from "../journal/types";
 import { setTheme, THEMES, useTheme } from "../theme";
-import { Kbd, ToolButton } from "../ui";
-
-const SECTIONS = [
-  ["account", "Account and keys"],
-  ["journals", "Journals"],
-  ["pens", "Pens and paper"],
-  ["look", "Look and motion"],
-  ["lock", "Lock"],
-  ["plan", "Plan and storage"],
-  ["transfer", "Import and export"],
-] as const;
+import { ToolButton } from "../ui";
 
 /**
  * Journal's own settings, the same on every device, and the way to the shared prefill account
@@ -36,24 +26,8 @@ export function Settings({ me, store, onBack, onAccount }: { me: Me; store: Jour
   }, [onBack]);
 
   return (
-    <div className="enter-fade min-h-dvh pb-24 md:pb-0">
-      <header className="sticky top-0 z-10 border-b border-ink bg-paper">
-        <div className="mx-auto flex h-14 max-w-[1040px] items-center gap-4 px-5">
-          <ToolButton onClick={onBack} className="h-8 text-[13px]">
-            Back to the desk <span className="max-md:hidden"><Kbd>Esc</Kbd></span>
-          </ToolButton>
-          <h1 className="text-[15px] font-semibold">Settings</h1>
-        </div>
-      </header>
-      <div className="mx-auto flex max-w-[1040px] gap-10 px-5 py-8 md:py-10">
-        <nav aria-label="Settings sections" className="sticky top-24 hidden w-[200px] shrink-0 flex-col gap-1 self-start md:flex">
-          {SECTIONS.map(([id, label]) => (
-            <a key={id} href={`#${id}`} className="px-2 py-1.5 text-[13.5px] hover:bg-side">
-              {label}
-            </a>
-          ))}
-        </nav>
-        <main className="flex min-w-0 flex-1 flex-col gap-10">
+    <div className="enter-fade mx-auto flex w-full max-w-[700px] flex-col gap-10 px-5 py-8 md:py-10">
+          <h1 className="text-[26px] font-semibold tracking-[-0.02em]">Settings</h1>
           <Section id="account" title="Account and keys" note="Shared with Notes and Tasks">
             <Row label={`Signed in as ${me.user.email}`} hint="One prefill account opens every prefill app. Your password never leaves this device.">
               <ToolButton onClick={() => onAccount()}>Account</ToolButton>
@@ -76,7 +50,7 @@ export function Settings({ me, store, onBack, onAccount }: { me: Me; store: Jour
             <Row label="Daily prompt" hint="One gentle question at the top of an empty page. New journals start with this; each journal can change it.">
               <Switch on={s.prompts} onChange={(prompts) => set({ prompts })} />
             </Row>
-            <Row label="On this day" hint="Show past entries from the same date on the desk.">
+            <Row label="On this day" hint="Show past entries from the same date in the sidebar.">
               <Switch on={s.onThisDay} onChange={(onThisDay) => set({ onThisDay })} />
             </Row>
             <Row label="Week starts on">
@@ -97,11 +71,8 @@ export function Settings({ me, store, onBack, onAccount }: { me: Me; store: Jour
           </Section>
 
           <Section id="look" title="Look and motion">
-            <Row label="Paper animations" hint="Cover swing and page turns. Off by itself when your system asks for reduced motion.">
+            <Row label="Animations" hint="Off by itself when your system asks for reduced motion.">
               <Switch on={s.motion} onChange={(motion) => set({ motion })} />
-            </Row>
-            <Row label="Desk surface">
-              <Pick value={s.desk} options={[["dotted", "Dotted"], ["plain", "Plain"]]} onPick={(desk) => set({ desk })} />
             </Row>
             <Row label="Theme" hint="On this device only.">
               <Pick value={theme} options={THEMES.map((t) => [t.id, t.label] as const)} onPick={setTheme} />
@@ -127,8 +98,6 @@ export function Settings({ me, store, onBack, onAccount }: { me: Me; store: Jour
             <ExportAll store={store} />
             <ImportFiles store={store} />
           </Section>
-        </main>
-      </div>
     </div>
   );
 }

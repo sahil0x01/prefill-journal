@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { currentRun, dayToDate, firstLine, localDay, longestRun, MONTH_NAMES, monthGrid, monthTitle, onThisDay, pageDate, wordCount } from "../journal/look";
+import { currentRun, dayToDate, firstLine, localDay, longestRun, MONTH_NAMES, monthGrid, monthTitle, pageDate, wordCount } from "../journal/look";
 import type { Journals } from "../journal/store";
 import type { Entry, Journal, Page } from "../journal/types";
 import { ToolButton } from "../ui";
@@ -66,16 +66,15 @@ export function Calendar({ store, today, focus, onOpen }: { store: Journals; tod
   };
   const yearKey = String(month.getFullYear());
   const yearDays = [...byDay.keys()].filter((d) => d.startsWith(yearKey));
-  const memories = onThisDay(store.pages, today).slice(0, 3);
   const nameOf = (p: Entry<Page>) => {
     const j = journalById.get(p.data.journal)?.data;
     return j ? `${j.name || "Untitled"}${j.volume > 1 ? ` ${j.volume}` : ""}` : "";
   };
 
   return (
-    <div className="mx-auto flex w-full max-w-[1160px] flex-1 flex-col gap-6 px-4 pt-6 pb-24 sm:px-10 md:pt-10 md:pb-14">
+    <div className="mx-auto flex w-full max-w-[760px] flex-col gap-5 px-4 py-8 sm:px-8 md:py-10">
       <div className="flex flex-wrap items-center gap-3">
-        <h1 className="mr-auto text-[26px] font-semibold tracking-[-0.02em] md:text-[30px]">{mode === "month" ? monthTitle(month) : yearKey}</h1>
+        <h1 className="mr-auto text-[26px] font-semibold tracking-[-0.02em]">{mode === "month" ? monthTitle(month) : yearKey}</h1>
         <div className="seg" role="group" aria-label="View">
           {(["month", "year"] as const).map((m) => (
             <button key={m} type="button" aria-pressed={mode === m} onClick={() => setMode(m)}>
@@ -110,8 +109,7 @@ export function Calendar({ store, today, focus, onOpen }: { store: Journals; tod
         </div>
       )}
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
-        <div className="flex flex-col gap-5">
+      <div className="flex flex-col gap-5">
           {mode === "month" ? (
             <MonthGrid month={month} today={todayKey} selected={selected} byDay={byDay} weekStart={weekStart} onPick={pick} />
           ) : (
@@ -132,7 +130,7 @@ export function Calendar({ store, today, focus, onOpen }: { store: Journals; tod
                     key={p.id}
                     type="button"
                     onClick={() => onOpen(p.data.journal, p.data.day)}
-                    className="flex flex-col gap-1 border border-ink bg-sheet px-4 py-3 text-left shadow-[3px_3px_0_var(--color-ink)] hover:-translate-y-px"
+                    className="flex flex-col gap-1 border-b border-hair px-1 py-3 text-left hover:bg-side"
                   >
                     <span className="font-mono text-[12px] text-muted">
                       {pageDate(p.data.day)} · {nameOf(p)}
@@ -143,28 +141,13 @@ export function Calendar({ store, today, focus, onOpen }: { store: Journals; tod
               )}
             </section>
           )}
-        </div>
-
-        <aside className="flex flex-col gap-5">
-          {memories.length > 0 && <OnThisDay pages={memories} nameOf={nameOf} today={today} onOpen={onOpen} />}
-          <section aria-label="This month" className="border border-ink bg-paper p-4">
-            <h2 className="mb-3 text-[14px] font-semibold">{month.getFullYear() === today.getFullYear() && month.getMonth() === today.getMonth() ? `${MONTH_NAMES[month.getMonth()]} so far` : monthTitle(month)}</h2>
-            <dl className="grid grid-cols-3 gap-2">
-              {[
-                [stats.days, "days written"],
-                [stats.words.toLocaleString(), "words"],
-                [stats.run, "day run"],
-              ].map(([n, l]) => (
-                <div key={String(l)} className="flex flex-col">
-                  <dt className="order-2 font-mono text-[11.5px] text-muted">{l}</dt>
-                  <dd className="text-[22px] font-semibold">{n}</dd>
-                </div>
-              ))}
-            </dl>
-            <p className="mt-3 font-mono text-[11.5px] leading-[1.5] text-muted">Counted on this device. Nothing about your writing leaves it unencrypted.</p>
-          </section>
-        </aside>
       </div>
+
+      {mode === "month" && (
+        <p className="font-mono text-[12px] text-muted">
+          {stats.days} {stats.days === 1 ? "day" : "days"} written this month · {stats.words.toLocaleString()} words · {stats.run} day run
+        </p>
+      )}
     </div>
   );
 }
@@ -187,8 +170,8 @@ function MonthGrid({
   const days = monthGrid(month, weekStart);
   const key = localDay(month).slice(0, 7);
   return (
-    <div role="grid" aria-label={monthTitle(month)} className="border border-ink bg-sheet">
-      <div role="row" className="grid grid-cols-7 border-b border-ink font-mono text-[11.5px] text-muted">
+    <div role="grid" aria-label={monthTitle(month)} className="border border-hair">
+      <div role="row" className="grid grid-cols-7 border-b border-hair font-mono text-[11.5px] text-muted">
         {(weekStart === "sunday" ? ["S", "M", "T", "W", "T", "F", "S"] : ["M", "T", "W", "T", "F", "S", "S"]).map((d, i) => (
           <span key={i} role="columnheader" className="py-1.5 text-center">
             {d}
@@ -207,7 +190,7 @@ function MonthGrid({
               aria-selected={day === selected}
               aria-label={`${pageDate(day)}${written ? ", written" : ""}${day === today ? ", today" : ""}`}
               onClick={() => onPick(day)}
-              className={`relative flex aspect-square flex-col items-start justify-between p-1.5 text-left sm:aspect-[5/4] sm:p-2 ${i % 7 ? "border-l border-hair" : ""} ${i >= 7 ? "border-t border-hair" : ""} ${
+              className={`relative flex aspect-square flex-col items-start justify-between p-1.5 text-left sm:aspect-[4/3] sm:p-2 ${i % 7 ? "border-l border-hair" : ""} ${i >= 7 ? "border-t border-hair" : ""} ${
                 day === selected ? "outline-2 -outline-offset-2 outline-ink" : "hover:bg-side"
               } ${out ? "text-muted opacity-60" : ""}`}
             >
@@ -235,14 +218,14 @@ function YearGrid({
   onPick: (day: string) => void;
 }) {
   return (
-    <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
+    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
       {MONTH_NAMES.map((name, m) => {
         const first = new Date(year, m, 1);
         const key = localDay(first).slice(0, 7);
         const cells = monthGrid(first, weekStart);
         const last = cells.reduce((at, d, i) => (d.startsWith(key) ? i : at), 0);
         return (
-          <div key={name} className="border border-hair bg-sheet p-2.5">
+          <div key={name} className="border border-hair p-2.5">
             <p className="mb-1.5 text-[12.5px] font-semibold">{name}</p>
             <div className="grid grid-cols-7 gap-[3px]">
               {cells.slice(0, Math.ceil((last + 1) / 7) * 7).map((day) =>
@@ -266,20 +249,3 @@ function YearGrid({
   );
 }
 
-export function OnThisDay({ pages, nameOf, today, onOpen }: { pages: Entry<Page>[]; nameOf: (p: Entry<Page>) => string; today: Date; onOpen: (journal: string, day: string) => void }) {
-  return (
-    <section aria-labelledby="otd-h" className="flex flex-col gap-2.5 border border-ink bg-paper p-4 shadow-[3px_3px_0_var(--color-ink)]">
-      <h2 id="otd-h" className="text-[14px] font-semibold">
-        On this day <span className="font-mono text-[11.5px] font-normal text-muted">{dayToDate(localDay(today)).getDate()} {MONTH_NAMES[today.getMonth()]} in past years</span>
-      </h2>
-      {pages.map((p) => (
-        <button key={p.id} type="button" onClick={() => onOpen(p.data.journal, p.data.day)} className="flex flex-col gap-1 border-t border-hair pt-2.5 text-left hover:bg-side">
-          <span className="font-mono text-[11.5px] text-muted">
-            {p.data.day.slice(0, 4)} · {nameOf(p)}
-          </span>
-          <span className={`ink-${p.data.pen ?? "fountain"} text-[15px] leading-[1.45]`}>{firstLine(p.data.body, 110)}</span>
-        </button>
-      ))}
-    </section>
-  );
-}

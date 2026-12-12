@@ -411,83 +411,7 @@ html {
   [role="treeitem"], [role="tab"] { -webkit-user-select: none; user-select: none; }
 }
 
-/* ── The desk and its journals ────────────────────────────────────────
-   Covers, papers and the book object from the Journal design. Colours come
-   from the theme, so a leather cover is ink with paper grain in every theme. */
-
-.desk {
-  background-color: var(--color-desk);
-  background-image: radial-gradient(var(--color-desk-dot) 0.9px, transparent 1.1px);
-  background-size: 12px 12px;
-}
-
-.book {
-  position: relative;
-  display: block;
-  border: 1px solid var(--color-ink);
-  box-shadow:
-    2px 2px 0 var(--color-sheet),
-    3px 3px 0 var(--color-ink),
-    5px 5px 0 var(--color-sheet),
-    6px 6px 0 var(--color-ink);
-  transition: transform 120ms steps(2);
-}
-.book.thick {
-  box-shadow:
-    2px 2px 0 var(--color-sheet),
-    3px 3px 0 var(--color-ink),
-    5px 5px 0 var(--color-sheet),
-    6px 6px 0 var(--color-ink),
-    8px 8px 0 var(--color-sheet),
-    9px 9px 0 var(--color-ink);
-}
-button.book:hover,
-a.book:hover {
-  transform: translate(-2px, -4px);
-}
-.book .spine {
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: 14px;
-  background: var(--color-ink);
-  border-right: 1px solid var(--color-paper);
-}
-.book .band {
-  position: absolute;
-  top: -1px;
-  bottom: -1px;
-  right: 20px;
-  width: 5px;
-  background: var(--color-ink);
-  border-inline: 1px solid var(--color-paper);
-}
-.book .ribbon {
-  position: absolute;
-  bottom: -22px;
-  left: 42px;
-  width: 9px;
-  height: 24px;
-  background: var(--color-ink);
-  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 70%, 0 100%);
-}
-.book .plate {
-  position: absolute;
-  left: 28px;
-  right: 34px;
-  top: 30px;
-  background: var(--color-sheet);
-  border: 1px solid var(--color-ink);
-  padding: 8px 10px;
-  font-weight: 600;
-  font-size: 15px;
-  line-height: 1.2;
-  text-align: left;
-  overflow-wrap: anywhere;
-}
-.book.large .spine { width: 16px; }
-.book.large .band { right: 24px; width: 6px; }
-.book.large .ribbon { left: 52px; width: 10px; height: 28px; bottom: -26px; }
-.book.large .plate { left: 34px; right: 42px; top: 38px; padding: 10px 12px; font-size: 18px; }
+/* ── Journal covers: the small swatch beside each journal ───────────── */
 
 .cover-leather {
   background-color: var(--color-ink);
@@ -587,9 +511,18 @@ a.book:hover {
    Pages rule every 32px, starting under the 48px date line. Each pen is a
    type style on that rhythm. */
 
+/* The ruling starts under the date: a strip of plain paper covers it above that. */
+.sheet::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 92px;
+  background: var(--color-paper);
+  z-index: -1;
+}
 .sheet {
   position: relative;
-  background-color: var(--color-sheet);
+  isolation: isolate;
   background-position: 0 92px;
   padding: 44px 48px 56px;
 }
@@ -632,42 +565,6 @@ textarea.ink {
   caret-color: var(--color-ink);
 }
 textarea.ink::placeholder { color: var(--color-muted); opacity: 0.8; }
-
-.pen {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  border: 1px solid transparent;
-  padding: 6px 8px 4px;
-  font-size: 12px;
-  font-weight: 500;
-  cursor: pointer;
-}
-.pen:hover { background: var(--color-side); }
-.pen[aria-pressed="true"] {
-  border-color: var(--color-ink);
-  background: var(--color-sheet);
-  box-shadow: 2px 2px 0 var(--color-ink);
-}
-
-/* Opening: the spread unfolds from the spine in four frames. Turning: the new
-   page sweeps in from the spine in three. Reduced motion turns both off. */
-@keyframes spread-open {
-  from { clip-path: inset(-20px 50% -20px 50%); transform: translateY(-6px); }
-  to { clip-path: inset(-20px -20px -20px -20px); transform: none; }
-}
-.spread-open { animation: spread-open 300ms steps(4) both; }
-@keyframes turn-next {
-  from { clip-path: polygon(0 0, 0 0, 0 100%, 0 100%); }
-  to { clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%); }
-}
-@keyframes turn-back {
-  from { clip-path: polygon(100% 0, 100% 0, 100% 100%, 100% 100%); }
-  to { clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%); }
-}
-.turn-next { animation: turn-next 150ms steps(3) both; }
-.turn-back { animation: turn-back 150ms steps(3) both; }
 
 /* ── prints: photos, video, sound and files stuck onto a page. Always white paper, like a real print. */
 .print {
@@ -723,6 +620,5 @@ html[data-text="small"] .ink-typewriter { font-size: 13.5px; }
 html[data-text="large"] .ink-fountain { font-size: 21.5px; }
 html[data-text="large"] :is(.ink-ballpoint, .ink-pencil, .ink-highlighter) { font-size: 18px; }
 html[data-text="large"] .ink-typewriter { font-size: 17px; }
-html[data-motion="off"] :is(.spread-open, .turn-next, .turn-back) { animation: none !important; }
-html[data-desk="plain"] .desk { background-image: none; }
+html[data-motion="off"] :is(.enter, .enter-fade) { animation: none !important; }
 .hidden-page main .sheet { filter: blur(14px); }

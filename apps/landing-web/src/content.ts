@@ -6,8 +6,11 @@ export const PRODUCT: {
   headline: string;
   lead: string;
   underButtons: string;
-  tour: { title: string; text: string };
-  features: { title: string; items: { title: string; text: string }[] };
+  /** Describes the looping hero video for screen readers. */
+  heroLabel: string;
+  /** chapters: where each part of the recorded tour starts, in seconds. */
+  tour: { title: string; text: string; chapters: { t: number; title: string }[] };
+  features: { title: string; items: { title: string; text: string; shot: string; alt: string }[] };
   steps: string[];
   example: string;
   closing: string;
@@ -19,24 +22,44 @@ export const PRODUCT: {
   "headline": "A journal only you can read.",
   "lead": "One page a day, encrypted in your browser before it's saved. Open source, and free to self-host.",
   "underButtons": "Free up to 100 MB. Uses your prefill account, so Notes and Tasks open with it too.",
+  "heroLabel": "prefill Journal in use: writing today's page, drawing on it, adding a photo, finding a day on the calendar, searching, switching themes, and the journal as the server sees it",
   "tour": {
     "title": "A day in Journal.",
-    "text": "Writing today's page, drawing on it, adding a photo, and finding an old day again."
+    "text": "Writing today's page, drawing on it, adding a photo, and finding an old day again.",
+    "chapters": [
+      { "t": 0, "title": "Today's page" },
+      { "t": 18.4, "title": "Five pens" },
+      { "t": 24.9, "title": "Draw on the page" },
+      { "t": 32, "title": "Photos and files" },
+      { "t": 40.3, "title": "Turn back the pages" },
+      { "t": 46.2, "title": "A calendar of your days" },
+      { "t": 57, "title": "Search every page" },
+      { "t": 62.4, "title": "On this day" },
+      { "t": 66.3, "title": "Make it yours" },
+      { "t": 73.8, "title": "What the server stores" },
+      { "t": 79.5, "title": "Keys live only in memory" }
+    ]
   },
   "features": {
     "title": "Write, draw and look back.",
     "items": [
       {
         "title": "A page a day",
-        "text": "Lined, dotted, grid or blank paper, and five pens. Today's page is what opens."
+        "text": "Lined, dotted, grid or blank paper, and five pens. Today's page is what opens.",
+        "shot": "/demo/shot-page.jpg",
+        "alt": "Today's page in the Sepia theme, with two lines written in fountain pen, a photo of a frosty park and a doodled star"
       },
       {
         "title": "Drawings and attachments",
-        "text": "Draw on the page with a mouse or stylus, and add photos, video, sound and files."
+        "text": "Draw on the page with a mouse or stylus, and add photos, video, sound and files.",
+        "shot": "/demo/shot-drawing.jpg",
+        "alt": "A page with a hand-drawn sun and gulls above a taped-in photo of the sea"
       },
       {
         "title": "Find any day",
-        "text": "A calendar, search across every page, and what you wrote on this day in past years."
+        "text": "A calendar, search across every page, and what you wrote on this day in past years.",
+        "shot": "/demo/shot-calendar.jpg",
+        "alt": "The November calendar with every written day marked and the 22nd picked"
       }
     ]
   },

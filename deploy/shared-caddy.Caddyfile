@@ -28,7 +28,7 @@ journal.prefill.here {
 		}
 	}
 
-	@landing_files path /landing-assets/*
+	@landing_files path /landing-assets/* /demo/*
 	handle @landing_files {
 		reverse_proxy journal-web:80
 	}
